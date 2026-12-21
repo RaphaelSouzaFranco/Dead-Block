@@ -182,7 +182,7 @@ Depois, acesse `http://localhost:8080` no navegador.
 
 ---
 
-## Roadmap (Próximas Ideias)
+## Roadmap (Próximos Updates)
 
 - [ ] Migrar Tailwind CDN para build local com Vite/Tailwind CSS para máxima performance offline.
 - [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.

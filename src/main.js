@@ -2,7 +2,7 @@
 // PONTO DE ENTRADA, GAMELOOP E INICIALIZAÇÃO — DEAD BLOCK
 // =====================================================================
 import { STATE_TITLE, STATE_PLAYING, STATE_PAUSED } from './core/config.js';
-import { game, resetGameState } from './core/state.js';
+import { game, resetGameState, clearGameState } from './core/state.js';
 import { SoundFX } from './core/audio.js';
 import { initCanvas, resizeCanvas, updateShake, updateCamera } from './core/iso.js';
 import { setupInputs, setupTouchControls } from './core/input.js';
@@ -56,6 +56,22 @@ function startGameFlow() {
     game.gameState = STATE_PLAYING;
     resetGame();
     updateHUD(true);
+}
+
+function returnToTitleScreen() {
+    clearGameState();
+    game.gameState = STATE_TITLE;
+
+    document.getElementById('gameOverModal').classList.add('hidden');
+    document.getElementById('pauseModal').classList.add('hidden');
+    document.getElementById('upgradeModal').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('touchControls').classList.add('hidden');
+    document.getElementById('waveBanner').classList.add('hidden');
+    document.getElementById('bossHud').classList.add('hidden');
+    document.getElementById('titleScreen').classList.remove('hidden');
+
+    initHighScoreBanner();
 }
 
 function update(dt) {
@@ -124,6 +140,7 @@ function gameLoop(timestamp) {
 function bindUIButtons() {
     document.getElementById('btnStartGame').addEventListener('click', startGameFlow);
     document.getElementById('btnPlayAgain').addEventListener('click', startGameFlow);
+    document.getElementById('btnBackToMenu').addEventListener('click', returnToTitleScreen);
     document.getElementById('btnResume').addEventListener('click', resumeGame);
     document.getElementById('btnRestartFromPause').addEventListener('click', startGameFlow);
     document.getElementById('btnPause').addEventListener('click', () => {

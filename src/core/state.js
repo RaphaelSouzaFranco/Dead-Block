@@ -143,6 +143,30 @@ export function createPlayer() {
     };
 }
 
+export function clearGameState() {
+    game.player = null;
+    game.zombies = [];
+    game.bullets = [];
+    game.enemyBullets = [];
+    game.bossTelegraphs = [];
+    game.pickups = [];
+    game.particles = [];
+    game.decals = [];
+    game.floatingTexts = [];
+    game.shockwaves = [];
+    game.currentMajorChoices = [];
+    game.waveBannerTimer = 0;
+    game.shakeTime = 0;
+    game.shakeMag = 0;
+    game.mouse.down = false;
+    game.touch.moveX = 0;
+    game.touch.moveY = 0;
+    game.touch.aimX = 0;
+    game.touch.aimY = 0;
+    game.touch.aimActive = false;
+    for (const k in game.keys) game.keys[k] = false;
+}
+
 export function resetGameState() {
     game.player = createPlayer();
     game.zombies = [];
