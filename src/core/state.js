@@ -2,6 +2,33 @@
 // ESTADO CENTRALIZADO DA PARTIDA E AUXILIARES DE ENTIDADES
 // =====================================================================
 import { STATE_TITLE } from './config.js';
+import { loadUnlockedAchievements } from '../data/achievements.js';
+
+export function createMatchStats() {
+    return {
+        timeSurvived: 0,
+        shotsFired: 0,
+        shotsHit: 0,
+        damageDealt: 0,
+        damageTaken: 0,
+        damageBlocked: 0,
+        crits: 0,
+        maxHit: 0,
+        dashesUsed: 0,
+        pickupsCollected: 0,
+        hordesCleared: 0,
+        flawlessHordes: 0,
+        tookDamageThisHorde: false,
+        bossesKilled: 0,
+        killsByType: {
+            walker: 0,
+            runner: 0,
+            toxic: 0,
+            brute: 0,
+            boss: 0
+        }
+    };
+}
 
 let initialBestScore = 0;
 let initialBestHorde = 0;
@@ -65,6 +92,14 @@ export const game = {
     totalKills: 0,
     bestScore: initialBestScore,
     bestHorde: initialBestHorde,
+
+    // Estatísticas detalhadas da partida e Conquistas
+    stats: createMatchStats(),
+    unlockedAchievements: loadUnlockedAchievements(),
+    runUnlockedAchievements: [],
+    achievementQueue: [],
+    achievementToastTimer: 0,
+    achievementCheckTimer: 0,
 
     // Estado de Inputs
     keys: {},
@@ -156,6 +191,8 @@ export function clearGameState() {
     game.shockwaves = [];
     game.currentMajorChoices = [];
     game.waveBannerTimer = 0;
+    game.achievementQueue = [];
+    game.achievementToastTimer = 0;
     game.shakeTime = 0;
     game.shakeMag = 0;
     game.mouse.down = false;
@@ -182,6 +219,11 @@ export function resetGameState() {
     game.horde = 1;
     game.score = 0;
     game.totalKills = 0;
+    game.stats = createMatchStats();
+    game.runUnlockedAchievements = [];
+    game.achievementQueue = [];
+    game.achievementToastTimer = 0;
+    game.achievementCheckTimer = 0;
     game.bossSpawnedThisHorde = false;
     game.hordeClearDelay = 0;
     game.supplyDropTimer = 11;

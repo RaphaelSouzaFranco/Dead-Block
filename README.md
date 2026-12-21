@@ -123,7 +123,8 @@ Dead-Block/
     │   └── sprites.js          # Sprites pixel art procedurais e ícones SVG dos Majors
     ├── data/
     │   ├── upgrades.js         # Definições de MINOR_TYPES, MAJOR_UPGRADES e bônus
-    │   └── enemies.js          # ZOMBIE_PRESETS e BOSS_VARIANTS
+    │   ├── enemies.js          # ZOMBIE_PRESETS e BOSS_VARIANTS
+    │   └── achievements.js     # 12 conquistas persistentes e avaliação de progresso
     ├── world/
     │   └── city.js             # Geração da arena urbana, obstáculos e colisões
     ├── systems/
@@ -189,4 +190,4 @@ Depois, acesse `http://localhost:8080` no navegador.
 - [ ] Novos tipos de armas desbloqueáveis (escopeta, submetralhadora, rifle laser).
 - [ ] Eventos dinâmicos de horda (apagão nos postes, névoa tóxica, chuva ácida).
 - [ ] Trilha sonora *chiptune* procedural com controle separado de música e efeitos.
-- [ ] Tabela de conquistas e estatísticas detalhadas ao fim da partida.
+- [x] Tabela de conquistas e estatísticas detalhadas ao fim da partida.

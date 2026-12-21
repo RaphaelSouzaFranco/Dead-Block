@@ -19,6 +19,7 @@ export function startHorde(num) {
     game.bossSpawnedThisHorde = false;
     game.spawnTimer = 0.6;
     game.hordeClearDelay = 0;
+    game.stats.tookDamageThisHorde = false;
 
     if (isBossHorde) {
         const variant = BOSS_VARIANTS[(Math.floor(num / 5) - 1) % BOSS_VARIANTS.length];

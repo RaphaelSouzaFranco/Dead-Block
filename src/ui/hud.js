@@ -1,16 +1,43 @@
 // =====================================================================
-// HUD, BANNER DE HORDA E MODAIS (UPGRADES MAJORS, PAUSA, GAME OVER)
+// HUD, BANNER DE HORDA, CONQUISTAS E MODAIS (UPGRADES, PAUSA, GAME OVER)
 // =====================================================================
 import { STATE_PLAYING, STATE_UPGRADE, STATE_PAUSED, STATE_GAMEOVER } from '../core/config.js';
 import { game, saveRecords, spawnFloatingText } from '../core/state.js';
 import { SoundFX } from '../core/audio.js';
 import { MajorIcons } from '../assets/sprites.js';
 import { MAJOR_UPGRADES, BONUS_MAJOR_UPGRADES } from '../data/upgrades.js';
+import { ACHIEVEMENTS, evaluateAchievements } from '../data/achievements.js';
 
 let onNextHordeCallback = null;
 
 export function setOnNextHorde(cb) {
     onNextHordeCallback = cb;
+}
+
+function formatDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getAchievementContext() {
+    return {
+        horde: game.horde,
+        score: game.score,
+        totalKills: game.totalKills,
+        stats: game.stats
+    };
+}
+
+function getUnlockedCount() {
+    return ACHIEVEMENTS.filter(a => Boolean(game.unlockedAchievements[a.id])).length;
+}
+
+export function updateTitleAchievementsCount() {
+    const count = getUnlockedCount();
+    const el = document.getElementById('titleAchCount');
+    if (el) el.textContent = `${count}/${ACHIEVEMENTS.length}`;
 }
 
 export function initHighScoreBanner() {
@@ -19,6 +46,7 @@ export function initHighScoreBanner() {
         document.getElementById('bestHordeText').textContent = String(game.bestHorde);
         document.getElementById('bestScoreText').textContent = String(game.bestScore);
     }
+    updateTitleAchievementsCount();
 }
 
 export function showWaveBanner(title, sub) {
@@ -38,10 +66,145 @@ export function updateWaveBanner(dt) {
     }
 }
 
+export function checkAndNotifyAchievements({ playSound = true } = {}) {
+    const newlyUnlocked = evaluateAchievements(getAchievementContext(), game.unlockedAchievements);
+    if (newlyUnlocked.length === 0) return newlyUnlocked;
+
+    for (const ach of newlyUnlocked) {
+        if (!game.runUnlockedAchievements.includes(ach.id)) {
+            game.runUnlockedAchievements.push(ach.id);
+        }
+        game.achievementQueue.push(ach);
+    }
+
+    if (playSound) {
+        SoundFX.achievement();
+    }
+    updateTitleAchievementsCount();
+    return newlyUnlocked;
+}
+
+export function updateAchievementToast(dt) {
+    const toastEl = document.getElementById('achievementToast');
+    if (!toastEl) return;
+
+    if (game.achievementToastTimer > 0) {
+        game.achievementToastTimer -= dt;
+        if (game.achievementToastTimer <= 0) {
+            toastEl.classList.add('hidden');
+        }
+        return;
+    }
+
+    if (game.achievementQueue.length > 0) {
+        const next = game.achievementQueue.shift();
+        document.getElementById('achToastIcon').textContent = next.icon;
+        document.getElementById('achToastTitle').textContent = next.name;
+        document.getElementById('achToastDesc').textContent = next.desc;
+        toastEl.classList.remove('hidden');
+        game.achievementToastTimer = 3.1;
+    }
+}
+
+export function renderAchievementsTable(containerEl, { showRunProgress = false } = {}) {
+    const ctx = getAchievementContext();
+    const runSet = new Set(game.runUnlockedAchievements);
+
+    const rowsHtml = ACHIEVEMENTS.map((ach) => {
+        const isUnlocked = Boolean(game.unlockedAchievements[ach.id]);
+        const isNewThisRun = runSet.has(ach.id);
+        const rarityClass = ach.rarity === 'epico'
+            ? 'bg-purple-950/90 text-purple-200 border-purple-400/70'
+            : ach.rarity === 'raro'
+                ? 'bg-sky-950/90 text-sky-200 border-sky-400/70'
+                : 'bg-slate-800 text-slate-300 border-slate-500/70';
+
+        let statusHtml = '';
+        if (isNewThisRun) {
+            statusHtml = '<span class="inline-block px-2 py-0.5 text-[9px] font-bold rounded bg-amber-500/20 border border-amber-400 text-amber-300">★ NOVA!</span>';
+        } else if (isUnlocked) {
+            statusHtml = '<span class="inline-block px-2 py-0.5 text-[9px] font-bold rounded bg-emerald-500/20 border border-emerald-400 text-emerald-300">✓ DESBLOQ.</span>';
+        } else if (showRunProgress && ach.progress) {
+            const prog = ach.progress(ctx);
+            const suffix = prog.suffix || '';
+            statusHtml = `<span class="inline-block px-2 py-0.5 text-[9px] rounded bg-slate-900 border border-slate-700 text-slate-400">${prog.cur}${suffix}/${prog.max}${suffix}</span>`;
+        } else {
+            statusHtml = '<span class="inline-block px-2 py-0.5 text-[9px] rounded bg-slate-900 border border-slate-700 text-slate-500">🔒 BLOQ.</span>';
+        }
+
+        const rowTone = isNewThisRun
+            ? 'bg-amber-950/25 border-b border-amber-500/30'
+            : isUnlocked
+                ? 'bg-slate-900/70 border-b border-slate-800'
+                : 'bg-slate-950/50 border-b border-slate-800/80 opacity-65';
+
+        return `
+            <tr class="${rowTone}">
+                <td class="py-2 px-2.5 align-middle">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-lg sm:text-xl shrink-0 ${isUnlocked ? '' : 'grayscale'}">${ach.icon}</span>
+                        <div class="min-w-0">
+                            <div class="text-[11px] sm:text-xs font-bold ${isUnlocked ? 'text-white' : 'text-slate-400'}">${ach.name}</div>
+                            <div class="text-[10px] text-slate-400 leading-snug">${ach.desc}</div>
+                        </div>
+                    </div>
+                </td>
+                <td class="py-2 px-2 align-middle text-center whitespace-nowrap hidden sm:table-cell">
+                    <span class="px-1.5 py-0.5 text-[9px] font-bold border rounded ${rarityClass}">${ach.rarityLabel}</span>
+                </td>
+                <td class="py-2 px-2.5 align-middle text-right whitespace-nowrap">
+                    ${statusHtml}
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    containerEl.innerHTML = `
+        <table class="w-full border-collapse text-left">
+            <thead class="sticky top-0 bg-slate-900/95 border-b border-slate-700 text-[9px] sm:text-[10px] text-slate-400">
+                <tr>
+                    <th class="py-2 px-2.5 font-bold">CONQUISTA</th>
+                    <th class="py-2 px-2 font-bold text-center hidden sm:table-cell">RARIDADE</th>
+                    <th class="py-2 px-2.5 font-bold text-right">STATUS</th>
+                </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+        </table>
+    `;
+}
+
+export function openAchievementsModal() {
+    const unlocked = getUnlockedCount();
+    const total = ACHIEVEMENTS.length;
+    const pct = Math.round((unlocked / Math.max(1, total)) * 100);
+
+    document.getElementById('achModalProgressText').textContent = `${unlocked}/${total} (${pct}%)`;
+    document.getElementById('achModalProgressBar').style.width = `${pct}%`;
+    renderAchievementsTable(document.getElementById('achModalTableWrap'), { showRunProgress: false });
+    document.getElementById('achievementsModal').classList.remove('hidden');
+}
+
+export function closeAchievementsModal() {
+    document.getElementById('achievementsModal').classList.add('hidden');
+}
+
+export function setGameOverTab(tabName) {
+    const isStats = tabName !== 'achievements';
+    document.getElementById('goStatsPanel').classList.toggle('hidden', !isStats);
+    document.getElementById('goAchievementsPanel').classList.toggle('hidden', isStats);
+    document.getElementById('tabGoStats').classList.toggle('active', isStats);
+    document.getElementById('tabGoAchievements').classList.toggle('active', !isStats);
+}
+
 export function openMajorUpgradeModal() {
     const player = game.player;
     game.gameState = STATE_UPGRADE;
     SoundFX.hordeClear();
+
+    game.stats.hordesCleared++;
+    if (!game.stats.tookDamageThisHorde) {
+        game.stats.flawlessHordes++;
+    }
 
     const isBossHorde = (game.horde % 5 === 0);
 
@@ -68,6 +231,8 @@ export function openMajorUpgradeModal() {
         ? `☠ CHEFE DA HORDA ${game.horde} DERROTADO! (+${bonusPts} PTS)`
         : `HORDA ${game.horde} ELIMINADA! (+${bonusPts} PTS)`;
     game.score += bonusPts;
+
+    checkAndNotifyAchievements();
 
     const container = document.getElementById('upgradeCardsContainer');
     container.innerHTML = '';
@@ -143,27 +308,98 @@ export function resumeGame() {
 
 export function triggerGameOver() {
     const player = game.player;
+    const stats = game.stats;
     game.gameState = STATE_GAMEOVER;
     SoundFX.gameOver();
     saveRecords();
+
+    // Avaliação final das conquistas da partida
+    checkAndNotifyAchievements({ playSound: false });
 
     document.getElementById('goHorde').textContent = String(game.horde);
     document.getElementById('goKills').textContent = String(game.totalKills);
     document.getElementById('goScore').textContent = `${game.score} PTS`;
     document.getElementById('goBest').textContent = `${game.bestScore} PTS`;
 
+    // Faixa de novas conquistas desbloqueadas nesta run
+    const newBanner = document.getElementById('goNewAchievementsBanner');
+    if (game.runUnlockedAchievements.length > 0) {
+        const itemsHtml = game.runUnlockedAchievements.map(id => {
+            const ach = ACHIEVEMENTS.find(a => a.id === id);
+            return ach
+                ? `<span class="inline-flex items-center gap-1 bg-amber-900/60 border border-amber-400/70 rounded px-2 py-0.5 text-[10px] text-amber-100"><span>${ach.icon}</span><span>${ach.name}</span></span>`
+                : '';
+        }).join('');
+        newBanner.innerHTML = `<div class="text-amber-300 text-[10px] font-bold mb-1.5">★ CONQUISTAS DESBLOQUEADAS NESTA PARTIDA (${game.runUnlockedAchievements.length}):</div><div class="flex flex-wrap gap-1.5">${itemsHtml}</div>`;
+        newBanner.classList.remove('hidden');
+    } else {
+        newBanner.classList.add('hidden');
+        newBanner.innerHTML = '';
+    }
+
+    // Estatísticas detalhadas de combate
+    const accuracy = stats.shotsFired > 0 ? Math.round((stats.shotsHit / stats.shotsFired) * 100) : 0;
+    const statCards = [
+        { label: 'TEMPO VIVO', value: formatDuration(stats.timeSurvived), sub: `${stats.hordesCleared} hordas limpas`, color: 'text-sky-300' },
+        { label: 'PRECISÃO', value: `${accuracy}%`, sub: `${stats.shotsHit}/${stats.shotsFired} tiros`, color: 'text-amber-300' },
+        { label: 'DANO CAUSADO', value: String(Math.round(stats.damageDealt)), sub: `Máx: ${stats.maxHit} (${stats.crits} crít.)`, color: 'text-orange-300' },
+        { label: 'DANO SOFRIDO', value: String(Math.round(stats.damageTaken)), sub: `Escudo: ${Math.round(stats.damageBlocked)}`, color: 'text-rose-300' },
+        { label: 'DASHES USADOS', value: String(stats.dashesUsed), sub: 'Evasões táticas', color: 'text-cyan-300' },
+        { label: 'SUPRIMENTOS', value: String(stats.pickupsCollected), sub: 'Minors coletados', color: 'text-emerald-300' },
+        { label: 'HORDAS S/ DANO', value: String(stats.flawlessHordes), sub: 'Ondas perfeitas', color: 'text-purple-300' },
+        { label: 'CHEFES ABATIDOS', value: String(stats.bossesKilled), sub: 'Encontros épicos', color: 'text-yellow-300' }
+    ];
+
+    document.getElementById('goDetailedStats').innerHTML = statCards.map(card => `
+        <div class="bg-slate-900/90 border border-slate-700 rounded-lg p-2">
+            <div class="text-[9px] text-slate-400">${card.label}</div>
+            <div class="font-pixel text-xs sm:text-sm ${card.color} mt-1">${card.value}</div>
+            <div class="text-[9px] text-slate-500 mt-0.5 truncate">${card.sub}</div>
+        </div>
+    `).join('');
+
+    // Abates detalhados por tipo de inimigo
+    const kb = stats.killsByType;
+    const enemyRows = [
+        { label: 'Andarilhos', count: kb.walker, color: 'text-lime-400' },
+        { label: 'Corredores', count: kb.runner, color: 'text-rose-300' },
+        { label: 'Tóxicos', count: kb.toxic, color: 'text-emerald-400' },
+        { label: 'Brutamontes', count: kb.brute, color: 'text-slate-200' },
+        { label: 'Chefes', count: kb.boss, color: 'text-amber-300' }
+    ];
+    document.getElementById('goKillsByType').innerHTML =
+        '<div class="text-emerald-400 text-[10px] font-bold mb-1.5">ABATES POR INIMIGO:</div>' +
+        '<div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">' +
+        enemyRows.map(r => `
+            <div class="bg-slate-950/70 border border-slate-800 rounded px-2 py-1 flex items-center justify-between gap-1">
+                <span class="text-[10px] text-slate-400 truncate">${r.label}</span>
+                <span class="font-bold text-[11px] ${r.color}">${r.count}</span>
+            </div>
+        `).join('') + '</div>';
+
+    // Upgrades Majors coletados
     const listEl = document.getElementById('goUpgradesList');
     const mKeys = Object.keys(player.majors);
     if (mKeys.length === 0) {
         listEl.innerHTML = '<span class="text-slate-500">Nenhum upgrade major coletado nesta partida.</span>';
     } else {
-        listEl.innerHTML = '<div class="text-amber-400 font-bold mb-1.5">UPGRADES MAJORS ATIVOS:</div><div class="flex flex-wrap gap-2">' +
+        listEl.innerHTML = '<div class="text-amber-400 text-[10px] font-bold mb-1.5">UPGRADES MAJORS ATIVOS:</div><div class="flex flex-wrap gap-1.5">' +
             mKeys.map(id => {
                 const def = MAJOR_UPGRADES.find(m => m.id === id);
-                return def ? `<span class="inline-flex items-center gap-1 bg-slate-800/80 border border-slate-700 rounded px-1.5 py-0.5">${MajorIcons.svg(id, 'w-4 h-4')}<span>${def.name} (Nv.${player.majors[id]})</span></span>` : '';
+                return def ? `<span class="inline-flex items-center gap-1 bg-slate-800/80 border border-slate-700 rounded px-1.5 py-0.5 text-[10px]">${MajorIcons.svg(id, 'w-4 h-4')}<span>${def.name} (Nv.${player.majors[id]})</span></span>` : '';
             }).join('') + '</div>';
     }
 
+    // Tabela de conquistas no modal de Game Over
+    const unlockedCount = getUnlockedCount();
+    const totalCount = ACHIEVEMENTS.length;
+    const pct = Math.round((unlockedCount / Math.max(1, totalCount)) * 100);
+    document.getElementById('goAchTabCount').textContent = `${unlockedCount}/${totalCount}`;
+    document.getElementById('goAchProgressText').textContent = `${unlockedCount}/${totalCount} (${pct}%)`;
+    document.getElementById('goAchProgressBar').style.width = `${pct}%`;
+    renderAchievementsTable(document.getElementById('goAchievementsTable'), { showRunProgress: true });
+
+    setGameOverTab('stats');
     document.getElementById('gameOverModal').classList.remove('hidden');
 }
 

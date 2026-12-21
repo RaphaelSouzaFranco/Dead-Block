@@ -101,6 +101,18 @@
             <div id="waveBannerSub" class="text-xs sm:text-base text-slate-100 bg-slate-950/80 px-4 py-1 mt-2 border-2 border-amber-500/60 inline-block">SOBREVIVA À INVASÃO!</div>
         </div>
 
+        <!-- Toast de Conquista Desbloqueada -->
+        <div id="achievementToast" class="hidden fixed bottom-20 sm:bottom-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none w-[92%] max-w-sm">
+            <div class="pixel-panel rounded-lg px-3.5 py-2.5 border-amber-400 shadow-[0_0_24px_rgba(250,204,21,0.35)] flex items-center gap-3">
+                <div id="achToastIcon" class="text-2xl shrink-0">🏆</div>
+                <div class="text-left min-w-0">
+                    <div class="font-pixel text-[8px] sm:text-[9px] text-amber-400 tracking-wider">CONQUISTA DESBLOQUEADA!</div>
+                    <div id="achToastTitle" class="text-xs sm:text-sm text-white font-bold truncate mt-0.5">Primeiro Sangue</div>
+                    <div id="achToastDesc" class="text-[10px] text-slate-300 truncate">Abata seu primeiro zumbi.</div>
+                </div>
+            </div>
+        </div>
+
         <!-- Linha Inferior do HUD: Dash e Dicas Desktop -->
         <div class="flex items-end justify-between w-full">
             <div class="pixel-panel rounded-md px-3 py-2 flex items-center gap-3">
@@ -182,6 +194,9 @@
                 <button id="btnStartGame" class="pixel-btn animate-pulse-slow bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 rounded-lg px-7 py-4 text-xs sm:text-sm w-full sm:w-auto">
                     ▶ INICIAR SOBREVIVÊNCIA
                 </button>
+                <button id="btnAchievements" class="pixel-btn bg-slate-700 text-amber-300 rounded-lg px-5 py-4 text-xs sm:text-sm w-full sm:w-auto">
+                    🏆 CONQUISTAS (<span id="titleAchCount">0/12</span>)
+                </button>
             </div>
         </div>
     </div>
@@ -225,41 +240,98 @@
     </div>
 
     <!-- =========================================================
-         MODAL DE GAME OVER
+         MODAL DE CONQUISTAS (MENU INICIAL)
          ========================================================= -->
-    <div id="gameOverModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-[2px]">
-        <div class="pixel-panel rounded-xl max-w-md w-full p-6 sm:p-7 text-center border-rose-500/80">
-            <div class="text-rose-400 text-xs font-bold tracking-widest">VOCÊ CAIU NO QUARTEIRÃO</div>
-            <h2 class="font-pixel text-xl sm:text-3xl text-rose-500 drop-shadow-[0_4px_0_#000] mt-2">
-                GAME OVER
-            </h2>
-
-            <div class="grid grid-cols-2 gap-2.5 mt-5 text-left text-xs">
-                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
-                    <div class="text-slate-400 text-[10px]">HORDA ALCANÇADA</div>
-                    <div id="goHorde" class="font-pixel text-base text-amber-400 mt-1">1</div>
+    <div id="achievementsModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-[2px] overflow-y-auto">
+        <div class="pixel-panel rounded-xl max-w-3xl w-full p-4 sm:p-6 text-center my-auto border-amber-500/70">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="text-left">
+                    <div class="text-amber-400 text-[10px] sm:text-xs font-bold tracking-widest">GALERIA DE TROFÉUS</div>
+                    <h2 class="font-pixel text-base sm:text-xl text-white mt-0.5">CONQUISTAS</h2>
                 </div>
-                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
-                    <div class="text-slate-400 text-[10px]">ZUMBIS ABATIDOS</div>
-                    <div id="goKills" class="font-pixel text-base text-emerald-400 mt-1">0</div>
-                </div>
-                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
-                    <div class="text-slate-400 text-[10px]">PONTUAÇÃO</div>
-                    <div id="goScore" class="font-pixel text-sm text-white mt-1">0 PTS</div>
-                </div>
-                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
-                    <div class="text-slate-400 text-[10px]">SEU RECORDE</div>
-                    <div id="goBest" class="font-pixel text-sm text-sky-400 mt-1">0 PTS</div>
+                <div class="text-right">
+                    <div id="achModalProgressText" class="font-pixel text-xs sm:text-sm text-amber-300">0/12 (0%)</div>
+                    <div class="w-28 sm:w-40 h-2.5 bg-slate-900 border border-slate-600 mt-1 overflow-hidden">
+                        <div id="achModalProgressBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 0%;"></div>
+                    </div>
                 </div>
             </div>
 
-            <div id="goUpgradesList" class="mt-4 bg-slate-900/90 border border-slate-700 rounded-lg p-3 text-[11px] text-slate-300 text-left"></div>
+            <div id="achModalTableWrap" class="pixel-scroll max-h-[58vh] overflow-y-auto rounded-lg border border-slate-700 bg-slate-950/70 text-left"></div>
 
-            <div class="mt-6 flex flex-col gap-3">
-                <button id="btnPlayAgain" class="pixel-btn bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 rounded-lg px-6 py-4 text-xs sm:text-sm w-full">
+            <button id="btnCloseAchievements" class="pixel-btn mt-4 bg-slate-700 text-white rounded-lg px-6 py-3 text-xs w-full sm:w-auto">
+                ✕ FECHAR
+            </button>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL DE GAME OVER (ESTATÍSTICAS DETALHADAS + CONQUISTAS)
+         ========================================================= -->
+    <div id="gameOverModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-[2px] overflow-y-auto">
+        <div class="pixel-panel rounded-xl max-w-2xl w-full p-4 sm:p-6 text-center border-rose-500/80 my-auto">
+            <div class="text-rose-400 text-[10px] sm:text-xs font-bold tracking-widest">VOCÊ CAIU NO QUARTEIRÃO</div>
+            <h2 class="font-pixel text-xl sm:text-3xl text-rose-500 drop-shadow-[0_4px_0_#000] mt-1.5">
+                GAME OVER
+            </h2>
+
+            <!-- Resumo Principal -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 text-left text-xs">
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[9px] sm:text-[10px]">HORDA</div>
+                    <div id="goHorde" class="font-pixel text-sm sm:text-base text-amber-400 mt-1">1</div>
+                </div>
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[9px] sm:text-[10px]">ABATES</div>
+                    <div id="goKills" class="font-pixel text-sm sm:text-base text-emerald-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[9px] sm:text-[10px]">PONTUAÇÃO</div>
+                    <div id="goScore" class="font-pixel text-xs sm:text-sm text-white mt-1">0 PTS</div>
+                </div>
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-2.5">
+                    <div class="text-slate-400 text-[9px] sm:text-[10px]">RECORDE</div>
+                    <div id="goBest" class="font-pixel text-xs sm:text-sm text-sky-400 mt-1">0 PTS</div>
+                </div>
+            </div>
+
+            <!-- Faixa de Novas Conquistas da Partida -->
+            <div id="goNewAchievementsBanner" class="hidden mt-3 bg-amber-950/50 border-2 border-amber-500/80 rounded-lg p-2.5 text-left"></div>
+
+            <!-- Abas: Estatísticas vs. Tabela de Conquistas -->
+            <div class="grid grid-cols-2 gap-2 mt-4">
+                <button id="tabGoStats" type="button" class="pixel-tab active rounded-md py-2 px-2 text-[9px] sm:text-[11px]">
+                    📊 ESTATÍSTICAS
+                </button>
+                <button id="tabGoAchievements" type="button" class="pixel-tab rounded-md py-2 px-2 text-[9px] sm:text-[11px]">
+                    🏆 CONQUISTAS (<span id="goAchTabCount">0/12</span>)
+                </button>
+            </div>
+
+            <!-- Painel 1: Estatísticas Detalhadas -->
+            <div id="goStatsPanel" class="mt-3 space-y-2.5 text-left">
+                <div id="goDetailedStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"></div>
+                <div id="goKillsByType" class="bg-slate-900/90 border border-slate-700 rounded-lg p-2.5 text-[11px]"></div>
+                <div id="goUpgradesList" class="bg-slate-900/90 border border-slate-700 rounded-lg p-2.5 text-[11px] text-slate-300"></div>
+            </div>
+
+            <!-- Painel 2: Tabela de Conquistas -->
+            <div id="goAchievementsPanel" class="hidden mt-3 text-left">
+                <div class="flex items-center justify-between text-[10px] sm:text-xs mb-1.5">
+                    <span class="text-amber-300 font-bold">PROGRESSO GERAL</span>
+                    <span id="goAchProgressText" class="text-slate-300 font-bold">0/12 (0%)</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-900 border border-slate-700 overflow-hidden mb-2.5">
+                    <div id="goAchProgressBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 0%;"></div>
+                </div>
+                <div id="goAchievementsTable" class="pixel-scroll max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-slate-950/70"></div>
+            </div>
+
+            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button id="btnPlayAgain" class="pixel-btn bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 rounded-lg px-5 py-3.5 text-xs sm:text-sm w-full">
                     ↻ JOGAR NOVAMENTE
                 </button>
-                <button id="btnBackToMenu" class="pixel-btn bg-slate-700 text-white rounded-lg px-6 py-3 text-xs sm:text-sm w-full">
+                <button id="btnBackToMenu" class="pixel-btn bg-slate-700 text-white rounded-lg px-5 py-3.5 text-xs sm:text-sm w-full">
                     ⌂ MENU INICIAL
                 </button>
             </div>

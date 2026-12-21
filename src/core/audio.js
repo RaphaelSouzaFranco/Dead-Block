@@ -156,6 +156,12 @@ export const SoundFX = (() => {
             noise(0.45, 0.16, 620);
             tone('square', 523, 659, 0.12, 0.08, 0.25);
             tone('square', 659, 1046, 0.24, 0.09, 0.38);
+        },
+        achievement() {
+            tone('triangle', 523, 523, 0.08, 0.09, 0);
+            tone('triangle', 659, 659, 0.08, 0.09, 0.07);
+            tone('triangle', 784, 784, 0.09, 0.09, 0.14);
+            tone('triangle', 1046, 1046, 0.22, 0.1, 0.22);
         }
     };
 })();

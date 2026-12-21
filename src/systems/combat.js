@@ -68,6 +68,7 @@ export function triggerDash() {
     player.dashActive = 0.17;
     player.dashTimer = player.dashCooldown;
     player.invulnTimer = Math.max(player.invulnTimer, 0.28);
+    game.stats.dashesUsed++;
     SoundFX.dash();
     spawnParticles(player.x, player.y, 10, '#38bdf8', 2.8, 0.3, 5);
 
@@ -128,12 +129,15 @@ export function firePlayerWeapon() {
             isCrit,
             isFire,
             isExplosive,
+            isPlayerShot: true,
+            didHit: false,
             pierceLeft: isPierce ? 2 : 0,
             ricochetLeft: player.ricochet,
             hitIds: new Set(),
             color,
             life: 1.1
         });
+        game.stats.shotsFired++;
     }
 
     player.muzzleFlash = 0.06;
@@ -166,8 +170,13 @@ export function triggerExplosion(wx, wy, radius, dmg, color = '#f97316') {
 
 export function damageZombie(z, dmg, color = '#ffffff', isCrit = false) {
     if (!z || z.hp <= 0) return;
+    const dealt = Math.max(0, Math.round(dmg));
     z.hp -= dmg;
     z.hitFlash = 0.09;
+
+    game.stats.damageDealt += dealt;
+    if (dealt > game.stats.maxHit) game.stats.maxHit = dealt;
+    if (isCrit) game.stats.crits++;
 
     spawnParticles(z.x, z.y, isCrit ? 6 : 3, z.type === 'toxic' ? '#4ade80' : '#dc2626', 2.2, 0.28, 7);
     spawnFloatingText(z.x + (Math.random() - 0.5) * 0.25, z.y, isCrit ? `${dmg}!` : String(dmg), isCrit ? '#facc15' : color, isCrit ? 1.15 : 0.9);
@@ -185,6 +194,12 @@ export function killZombie(z) {
 
     game.totalKills++;
     game.hordeKilled++;
+    if (z.isBoss) {
+        game.stats.bossesKilled++;
+        game.stats.killsByType.boss++;
+    } else if (game.stats.killsByType[z.type] !== undefined) {
+        game.stats.killsByType[z.type]++;
+    }
     game.score += z.score * Math.max(1, Math.ceil(game.horde * 0.5));
     SoundFX.zombieDie();
 
@@ -262,11 +277,14 @@ export function damagePlayer(amount) {
         const absorbed = Math.min(player.shield, rem);
         player.shield -= absorbed;
         rem -= absorbed;
+        game.stats.damageBlocked += absorbed;
         if (player.shield <= 0) player.shieldTimer = 0;
     }
 
     if (rem > 0) {
         player.hp = Math.max(0, player.hp - rem);
+        game.stats.damageTaken += rem;
+        game.stats.tookDamageThisHorde = true;
     }
 
     player.invulnTimer = 0.55;
@@ -439,6 +457,10 @@ export function updateProjectiles(dt) {
             const dist = Math.hypot(b.x - z.x, b.y - z.y);
             if (dist <= z.radius + 0.16) {
                 b.hitIds.add(z);
+                if (b.isPlayerShot && !b.didHit) {
+                    b.didHit = true;
+                    game.stats.shotsHit++;
+                }
 
                 // Efeitos especiais de munição
                 if (b.isFire) {
@@ -541,6 +563,7 @@ export function updatePickups(dt) {
         // Coleta imediata ao passar por cima
         if (dist <= 0.62) {
             pk.def.apply(player);
+            game.stats.pickupsCollected++;
             spawnParticles(pk.x, pk.y, 10, pk.def.color, 2.6, 0.35, 5);
             pickups.splice(i, 1);
             updateHUD(true);

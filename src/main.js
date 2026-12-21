@@ -1,7 +1,7 @@
 // =====================================================================
 // PONTO DE ENTRADA, GAMELOOP E INICIALIZAÇÃO — DEAD BLOCK
 // =====================================================================
-import { STATE_TITLE, STATE_PLAYING, STATE_PAUSED } from './core/config.js';
+import { STATE_TITLE, STATE_PLAYING, STATE_UPGRADE, STATE_PAUSED } from './core/config.js';
 import { game, resetGameState, clearGameState } from './core/state.js';
 import { SoundFX } from './core/audio.js';
 import { initCanvas, resizeCanvas, updateShake, updateCamera } from './core/iso.js';
@@ -28,7 +28,12 @@ import {
     updateHUD,
     selectMajorUpgrade,
     pauseGame,
-    resumeGame
+    resumeGame,
+    checkAndNotifyAchievements,
+    updateAchievementToast,
+    openAchievementsModal,
+    closeAchievementsModal,
+    setGameOverTab
 } from './ui/hud.js';
 
 function resetGame() {
@@ -44,6 +49,8 @@ function resetGame() {
 function startGameFlow() {
     SoundFX.init();
     document.getElementById('titleScreen').classList.add('hidden');
+    document.getElementById('achievementsModal').classList.add('hidden');
+    document.getElementById('achievementToast').classList.add('hidden');
     document.getElementById('gameOverModal').classList.add('hidden');
     document.getElementById('pauseModal').classList.add('hidden');
     document.getElementById('upgradeModal').classList.add('hidden');
@@ -63,6 +70,8 @@ function returnToTitleScreen() {
     game.gameState = STATE_TITLE;
 
     document.getElementById('gameOverModal').classList.add('hidden');
+    document.getElementById('achievementsModal').classList.add('hidden');
+    document.getElementById('achievementToast').classList.add('hidden');
     document.getElementById('pauseModal').classList.add('hidden');
     document.getElementById('upgradeModal').classList.add('hidden');
     document.getElementById('hud').classList.add('hidden');
@@ -84,10 +93,18 @@ function update(dt) {
         return;
     }
 
+    if (game.gameState === STATE_UPGRADE) {
+        updateAchievementToast(dt);
+        return;
+    }
+
     if (game.gameState !== STATE_PLAYING || !game.player) return;
 
-    // Banner de horda
+    game.stats.timeSurvived += dt;
+
+    // Banner de horda e toast de conquista
     updateWaveBanner(dt);
+    updateAchievementToast(dt);
 
     // Screen Shake
     updateShake(dt);
@@ -121,6 +138,13 @@ function update(dt) {
         game.hudTimer = 0.09;
         updateHUD(false);
     }
+
+    // Verifica conquistas periodicamente
+    game.achievementCheckTimer -= dt;
+    if (game.achievementCheckTimer <= 0) {
+        game.achievementCheckTimer = 0.45;
+        checkAndNotifyAchievements();
+    }
 }
 
 let lastFrameTime = 0;
@@ -141,6 +165,13 @@ function bindUIButtons() {
     document.getElementById('btnStartGame').addEventListener('click', startGameFlow);
     document.getElementById('btnPlayAgain').addEventListener('click', startGameFlow);
     document.getElementById('btnBackToMenu').addEventListener('click', returnToTitleScreen);
+    document.getElementById('btnAchievements').addEventListener('click', openAchievementsModal);
+    document.getElementById('btnCloseAchievements').addEventListener('click', closeAchievementsModal);
+    document.getElementById('achievementsModal').addEventListener('click', (e) => {
+        if (e.target.id === 'achievementsModal') closeAchievementsModal();
+    });
+    document.getElementById('tabGoStats').addEventListener('click', () => setGameOverTab('stats'));
+    document.getElementById('tabGoAchievements').addEventListener('click', () => setGameOverTab('achievements'));
     document.getElementById('btnResume').addEventListener('click', resumeGame);
     document.getElementById('btnRestartFromPause').addEventListener('click', startGameFlow);
     document.getElementById('btnPause').addEventListener('click', () => {
