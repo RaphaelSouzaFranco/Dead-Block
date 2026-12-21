@@ -28,8 +28,9 @@ O quarteirão caiu. Sobreviva a hordas infinitas de zumbis em um cruzamento urba
 | `Clique Esquerdo` (segurar) | Disparar continuamente |
 | `Espaço` | Dash evasivo (com invulnerabilidade temporária) |
 | `1`, `2`, `3` | Escolher carta de Upgrade Major ao fim da horda |
-| `P` ou `Esc` | Pausar / Continuar |
-| `M` | Silenciar / Ativar som |
+| `P` ou `Esc` | Pausar / Continuar (com mixer de volume Música/SFX) |
+| `M` | Silenciar / Ativar efeitos sonoros (SFX) |
+| `N` | Silenciar / Ativar trilha sonora |
 
 ### Mobile / Tablet (Touch)
 
@@ -117,7 +118,8 @@ Dead-Block/
     │   ├── config.js           # Constantes (TILE_W, TILE_H, MAP_SIZE, estados)
     │   ├── state.js            # Estado centralizado da partida e partículas/textos
     │   ├── iso.js              # Projeção isométrica, canvas, câmera e screen shake
-    │   ├── audio.js            # Motor SoundFX procedural (Web Audio API)
+    │   ├── audio.js            # Motor SoundFX e mixer separado Música/SFX (Web Audio API)
+    │   ├── music.js            # Trilha sonora chiptune procedural adaptativa (anti-desync)
     │   └── input.js            # Teclado, mouse e controles touch
     ├── assets/
     │   └── sprites.js          # Sprites pixel art procedurais e ícones SVG dos Majors
@@ -144,5 +146,5 @@ Dead-Block/
 - [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.
 - [ ] Novos tipos de armas desbloqueáveis (escopeta, submetralhadora, rifle laser).
 - [ ] Eventos dinâmicos de horda (apagão nos postes, névoa tóxica, chuva ácida).
-- [ ] Trilha sonora *chiptune* procedural com controle separado de música e efeitos.
+- [x] Trilha sonora *chiptune* procedural com controle separado de música e efeitos.
 - [x] Tabela de conquistas e estatísticas detalhadas ao fim da partida.

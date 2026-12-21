@@ -5,12 +5,21 @@ import { STATE_PLAYING, STATE_PAUSED, STATE_UPGRADE } from './config.js';
 import { game } from './state.js';
 import { SoundFX } from './audio.js';
 
-export function setupInputs({ onDash, onPause, onResume, onSelectMajor }) {
+export function setupInputs({ onDash, onPause, onResume, onSelectMajor, onToggleSfx, onToggleMusic }) {
     const { keys, mouse, canvas } = game;
 
     window.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
         keys[k] = true;
+
+        if (k === 'm' && onToggleSfx) {
+            onToggleSfx();
+            return;
+        }
+        if (k === 'n' && onToggleMusic) {
+            onToggleMusic();
+            return;
+        }
 
         if (game.gameState === STATE_PLAYING) {
             if (e.code === 'Space') {
@@ -18,9 +27,6 @@ export function setupInputs({ onDash, onPause, onResume, onSelectMajor }) {
                 onDash();
             } else if (k === 'p' || k === 'escape') {
                 onPause();
-            } else if (k === 'm') {
-                const isMuted = SoundFX.toggleMute();
-                document.getElementById('btnMute').textContent = isMuted ? '🔇' : '🔊';
             }
         } else if (game.gameState === STATE_PAUSED) {
             if (k === 'p' || k === 'escape') onResume();

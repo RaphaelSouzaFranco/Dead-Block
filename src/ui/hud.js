@@ -40,6 +40,38 @@ export function updateTitleAchievementsCount() {
     if (el) el.textContent = `${count}/${ACHIEVEMENTS.length}`;
 }
 
+export function syncAudioUI() {
+    const { sfxVolume, musicVolume, sfxMuted, musicMuted } = SoundFX.getSettings();
+    const sfxPct = sfxMuted ? 0 : Math.round(sfxVolume * 100);
+    const musicPct = musicMuted ? 0 : Math.round(musicVolume * 100);
+
+    const sfxIcon = (sfxMuted || sfxVolume <= 0) ? '🔇' : '🔊';
+    const musicIcon = (musicMuted || musicVolume <= 0) ? '🎵✕' : '🎵';
+    const musicDim = (musicMuted || musicVolume <= 0);
+
+    for (const id of ['btnMute', 'btnTitleSfxMute']) {
+        const btn = document.getElementById(id);
+        if (btn) btn.textContent = sfxIcon;
+    }
+    for (const id of ['btnMusicMute', 'btnTitleMusicMute']) {
+        const btn = document.getElementById(id);
+        if (btn) {
+            btn.textContent = musicIcon;
+            btn.classList.toggle('opacity-50', musicDim);
+        }
+    }
+
+    const musicSlider = document.getElementById('musicVolSlider');
+    const musicLabel = document.getElementById('musicVolLabel');
+    if (musicSlider) musicSlider.value = String(musicPct);
+    if (musicLabel) musicLabel.textContent = musicDim ? 'MUDO' : `${musicPct}%`;
+
+    const sfxSlider = document.getElementById('sfxVolSlider');
+    const sfxLabel = document.getElementById('sfxVolLabel');
+    if (sfxSlider) sfxSlider.value = String(sfxPct);
+    if (sfxLabel) sfxLabel.textContent = (sfxMuted || sfxVolume <= 0) ? 'MUDO' : `${sfxPct}%`;
+}
+
 export function initHighScoreBanner() {
     if (game.bestScore > 0 || game.bestHorde > 0) {
         document.getElementById('highScoreBanner').classList.remove('hidden');

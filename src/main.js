@@ -4,6 +4,7 @@
 import { STATE_TITLE, STATE_PLAYING, STATE_UPGRADE, STATE_PAUSED } from './core/config.js';
 import { game, resetGameState, clearGameState } from './core/state.js';
 import { SoundFX } from './core/audio.js';
+import { MusicEngine } from './core/music.js';
 import { initCanvas, resizeCanvas, updateShake, updateCamera } from './core/iso.js';
 import { setupInputs, setupTouchControls } from './core/input.js';
 import { buildUrbanCity } from './world/city.js';
@@ -33,8 +34,25 @@ import {
     updateAchievementToast,
     openAchievementsModal,
     closeAchievementsModal,
-    setGameOverTab
+    setGameOverTab,
+    syncAudioUI
 } from './ui/hud.js';
+
+let audioUnlocked = false;
+
+function syncMusic() {
+    if (!audioUnlocked) return;
+    const activeBoss = game.zombies.find(z => z.isBoss) || null;
+    MusicEngine.syncFromGameState(game.gameState, game.horde, activeBoss);
+}
+
+function unlockAudio() {
+    SoundFX.init();
+    if (!audioUnlocked) {
+        audioUnlocked = true;
+    }
+    syncMusic();
+}
 
 function resetGame() {
     resetGameState();
@@ -47,7 +65,7 @@ function resetGame() {
 }
 
 function startGameFlow() {
-    SoundFX.init();
+    unlockAudio();
     document.getElementById('titleScreen').classList.add('hidden');
     document.getElementById('achievementsModal').classList.add('hidden');
     document.getElementById('achievementToast').classList.add('hidden');
@@ -62,12 +80,14 @@ function startGameFlow() {
 
     game.gameState = STATE_PLAYING;
     resetGame();
+    syncMusic();
     updateHUD(true);
 }
 
 function returnToTitleScreen() {
     clearGameState();
     game.gameState = STATE_TITLE;
+    syncMusic();
 
     document.getElementById('gameOverModal').classList.add('hidden');
     document.getElementById('achievementsModal').classList.add('hidden');
@@ -85,6 +105,7 @@ function returnToTitleScreen() {
 
 function update(dt) {
     game.timeElapsed += dt;
+    syncMusic();
 
     // Câmera lenta animada na tela inicial
     if (game.gameState === STATE_TITLE) {
@@ -161,6 +182,18 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 
+function handleToggleSfx() {
+    unlockAudio();
+    SoundFX.toggleSfxMute();
+    syncAudioUI();
+}
+
+function handleToggleMusic() {
+    unlockAudio();
+    SoundFX.toggleMusicMute();
+    syncAudioUI();
+}
+
 function bindUIButtons() {
     document.getElementById('btnStartGame').addEventListener('click', startGameFlow);
     document.getElementById('btnPlayAgain').addEventListener('click', startGameFlow);
@@ -178,10 +211,29 @@ function bindUIButtons() {
         if (game.gameState === STATE_PLAYING) pauseGame();
         else if (game.gameState === STATE_PAUSED) resumeGame();
     });
-    document.getElementById('btnMute').addEventListener('click', () => {
-        const isMuted = SoundFX.toggleMute();
-        document.getElementById('btnMute').textContent = isMuted ? '🔇' : '🔊';
+    document.getElementById('btnMute').addEventListener('click', handleToggleSfx);
+    document.getElementById('btnTitleSfxMute').addEventListener('click', handleToggleSfx);
+    document.getElementById('btnMusicMute').addEventListener('click', handleToggleMusic);
+    document.getElementById('btnTitleMusicMute').addEventListener('click', handleToggleMusic);
+
+    document.getElementById('musicVolSlider').addEventListener('input', (e) => {
+        unlockAudio();
+        SoundFX.setMusicVolume(Number(e.target.value) / 100);
+        syncAudioUI();
     });
+    document.getElementById('sfxVolSlider').addEventListener('input', (e) => {
+        unlockAudio();
+        SoundFX.setSfxVolume(Number(e.target.value) / 100);
+        syncAudioUI();
+    });
+
+    const firstGestureUnlock = () => {
+        unlockAudio();
+        window.removeEventListener('pointerdown', firstGestureUnlock);
+        window.removeEventListener('keydown', firstGestureUnlock);
+    };
+    window.addEventListener('pointerdown', firstGestureUnlock);
+    window.addEventListener('keydown', firstGestureUnlock);
 }
 
 function initApp() {
@@ -199,11 +251,14 @@ function initApp() {
         onDash: triggerDash,
         onPause: pauseGame,
         onResume: resumeGame,
-        onSelectMajor: selectMajorUpgrade
+        onSelectMajor: selectMajorUpgrade,
+        onToggleSfx: handleToggleSfx,
+        onToggleMusic: handleToggleMusic
     });
     setupTouchControls({ onDash: triggerDash });
     bindUIButtons();
     initHighScoreBanner();
+    syncAudioUI();
 
     window.addEventListener('resize', resizeCanvas);
     requestAnimationFrame(gameLoop);

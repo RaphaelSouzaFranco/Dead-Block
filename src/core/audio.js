@@ -1,30 +1,194 @@
 // =====================================================================
-// MOTOR DE ÁUDIO RETRÔ 8-BIT / 16-BIT (WEB AUDIO API)
+// MOTOR DE ÁUDIO RETRÔ 8-BIT / 16-BIT + MIXER SEPARADO (WEB AUDIO API)
 // =====================================================================
+
+const AUDIO_SETTINGS_KEY = 'deadblock_audio_settings';
+
+function clamp01(v) {
+    return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+}
+
+function loadAudioSettings() {
+    const defaults = {
+        sfxVolume: 0.85,
+        musicVolume: 0.55,
+        sfxMuted: false,
+        musicMuted: false
+    };
+    try {
+        const raw = localStorage.getItem(AUDIO_SETTINGS_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return defaults;
+        return {
+            sfxVolume: clamp01(parsed.sfxVolume ?? defaults.sfxVolume),
+            musicVolume: clamp01(parsed.musicVolume ?? defaults.musicVolume),
+            sfxMuted: Boolean(parsed.sfxMuted),
+            musicMuted: Boolean(parsed.musicMuted)
+        };
+    } catch (e) {
+        return defaults;
+    }
+}
 
 export const SoundFX = (() => {
     let audioCtx = null;
-    let muted = false;
+    let masterGain = null;
+    let sfxGain = null;
+    let musicGain = null;
+    let musicStateGain = null;
+    let musicFilter = null;
+    let sharedNoiseBuffer = null;
+
+    const settings = loadAudioSettings();
+
+    function saveSettings() {
+        try {
+            localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(settings));
+        } catch (e) {}
+    }
+
+    function applyGainLevels() {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const targetSfx = settings.sfxMuted ? 0 : settings.sfxVolume;
+        const targetMusic = settings.musicMuted ? 0 : settings.musicVolume;
+        try {
+            sfxGain.gain.setTargetAtTime(targetSfx, now, 0.015);
+            musicGain.gain.setTargetAtTime(targetMusic, now, 0.025);
+        } catch (e) {
+            sfxGain.gain.value = targetSfx;
+            musicGain.gain.value = targetMusic;
+        }
+    }
+
+    function ensureNoiseBuffer() {
+        if (!audioCtx || sharedNoiseBuffer) return sharedNoiseBuffer;
+        const len = Math.max(1, Math.floor(audioCtx.sampleRate * 1.0));
+        const buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+        sharedNoiseBuffer = buffer;
+        return sharedNoiseBuffer;
+    }
 
     function init() {
         try {
             if (!audioCtx) {
                 const AC = window.AudioContext || window.webkitAudioContext;
-                if (AC) audioCtx = new AC();
+                if (!AC) return null;
+                audioCtx = new AC();
+
+                masterGain = audioCtx.createGain();
+                masterGain.gain.value = 1.0;
+                masterGain.connect(audioCtx.destination);
+
+                // Barramento de Efeitos Sonoros (SFX)
+                sfxGain = audioCtx.createGain();
+                sfxGain.gain.value = settings.sfxMuted ? 0 : settings.sfxVolume;
+                sfxGain.connect(masterGain);
+
+                // Barramento de Música: musicFilter -> musicStateGain -> musicGain -> masterGain
+                musicFilter = audioCtx.createBiquadFilter();
+                musicFilter.type = 'lowpass';
+                musicFilter.frequency.value = 16000;
+                musicFilter.Q.value = 0.8;
+
+                musicStateGain = audioCtx.createGain();
+                musicStateGain.gain.value = 1.0;
+
+                musicGain = audioCtx.createGain();
+                musicGain.gain.value = settings.musicMuted ? 0 : settings.musicVolume;
+
+                musicFilter.connect(musicStateGain);
+                musicStateGain.connect(musicGain);
+                musicGain.connect(masterGain);
+
+                ensureNoiseBuffer();
             }
             if (audioCtx && audioCtx.state === 'suspended') {
                 audioCtx.resume();
             }
         } catch (e) {}
+        return audioCtx;
     }
 
-    function toggleMute() {
-        muted = !muted;
-        return muted;
+    function getAudioNodes() {
+        if (!audioCtx) init();
+        if (!audioCtx) return null;
+        return {
+            audioCtx,
+            musicInput: musicFilter,
+            musicFilter,
+            musicStateGain,
+            noiseBuffer: ensureNoiseBuffer()
+        };
+    }
+
+    function getSettings() {
+        return { ...settings };
+    }
+
+    function setSfxVolume(vol) {
+        settings.sfxVolume = clamp01(vol);
+        if (settings.sfxVolume > 0 && settings.sfxMuted) {
+            settings.sfxMuted = false;
+        }
+        saveSettings();
+        applyGainLevels();
+        return getSettings();
+    }
+
+    function setMusicVolume(vol) {
+        settings.musicVolume = clamp01(vol);
+        if (settings.musicVolume > 0 && settings.musicMuted) {
+            settings.musicMuted = false;
+        }
+        saveSettings();
+        applyGainLevels();
+        return getSettings();
+    }
+
+    function toggleSfxMute() {
+        settings.sfxMuted = !settings.sfxMuted;
+        saveSettings();
+        applyGainLevels();
+        return settings.sfxMuted;
+    }
+
+    function toggleMusicMute() {
+        settings.musicMuted = !settings.musicMuted;
+        saveSettings();
+        applyGainLevels();
+        return settings.musicMuted;
+    }
+
+    function setMusicMuffled(muffled) {
+        if (!audioCtx || !musicFilter || !musicStateGain) return;
+        const now = audioCtx.currentTime;
+        const targetFreq = muffled ? 620 : 16000;
+        try {
+            musicFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+        } catch (e) {
+            musicFilter.frequency.value = targetFreq;
+        }
+    }
+
+    function setMusicStateGain(level, timeConstant = 0.08) {
+        if (!audioCtx || !musicStateGain) return;
+        const now = audioCtx.currentTime;
+        const safeLevel = Math.max(0.0001, clamp01(level));
+        try {
+            musicStateGain.gain.setTargetAtTime(safeLevel, now, timeConstant);
+        } catch (e) {
+            musicStateGain.gain.value = safeLevel;
+        }
     }
 
     function tone(type, startFreq, endFreq, duration, vol = 0.08, delay = 0) {
-        if (muted || !audioCtx) return;
+        if (settings.sfxMuted || settings.sfxVolume <= 0 || !audioCtx || !sfxGain) return;
         try {
             const now = audioCtx.currentTime + delay;
             const osc = audioCtx.createOscillator();
@@ -37,23 +201,17 @@ export const SoundFX = (() => {
             gain.gain.setValueAtTime(vol, now);
             gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
             osc.connect(gain);
-            gain.connect(audioCtx.destination);
+            gain.connect(sfxGain);
             osc.start(now);
             osc.stop(now + duration);
         } catch (e) {}
     }
 
     function noise(duration, vol = 0.08, filterFreq = 900) {
-        if (muted || !audioCtx) return;
+        if (settings.sfxMuted || settings.sfxVolume <= 0 || !audioCtx || !sfxGain) return;
         try {
-            const bufferSize = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
-            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-            const data = buffer.getChannelData(0);
-            for (let i = 0; i < bufferSize; i++) {
-                data[i] = Math.random() * 2 - 1;
-            }
             const src = audioCtx.createBufferSource();
-            src.buffer = buffer;
+            src.buffer = ensureNoiseBuffer();
             const filter = audioCtx.createBiquadFilter();
             filter.type = 'lowpass';
             filter.frequency.value = filterFreq;
@@ -63,14 +221,23 @@ export const SoundFX = (() => {
             gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
             src.connect(filter);
             filter.connect(gain);
-            gain.connect(audioCtx.destination);
+            gain.connect(sfxGain);
             src.start(now);
+            src.stop(now + duration);
         } catch (e) {}
     }
 
     return {
         init,
-        toggleMute,
+        getAudioNodes,
+        getSettings,
+        setSfxVolume,
+        setMusicVolume,
+        toggleMute: toggleSfxMute,
+        toggleSfxMute,
+        toggleMusicMute,
+        setMusicMuffled,
+        setMusicStateGain,
         shoot(isFire, isExplosive) {
             if (isExplosive) {
                 tone('sawtooth', 190, 55, 0.14, 0.11);
