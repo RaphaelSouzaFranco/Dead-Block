@@ -1,0 +1,167 @@
+// =====================================================================
+// PONTO DE ENTRADA, GAMELOOP E INICIALIZAÇÃO — DEAD BLOCK
+// =====================================================================
+import { STATE_TITLE, STATE_PLAYING, STATE_PAUSED } from './core/config.js';
+import { game, resetGameState } from './core/state.js';
+import { SoundFX } from './core/audio.js';
+import { initCanvas, resizeCanvas, updateShake, updateCamera } from './core/iso.js';
+import { setupInputs, setupTouchControls } from './core/input.js';
+import { buildUrbanCity } from './world/city.js';
+import {
+    spawnPickup,
+    triggerDash,
+    updatePlayer,
+    updateProjectiles,
+    updatePickups,
+    updateEffects
+} from './systems/combat.js';
+import {
+    startHorde,
+    updateHordeSpawning,
+    updateEnemiesAndTelegraphs
+} from './systems/waves.js';
+import { render } from './render/renderer.js';
+import {
+    setOnNextHorde,
+    initHighScoreBanner,
+    updateWaveBanner,
+    updateHUD,
+    selectMajorUpgrade,
+    pauseGame,
+    resumeGame
+} from './ui/hud.js';
+
+function resetGame() {
+    resetGameState();
+
+    // Dá um pequeno incentivo inicial no mapa para o jogador já testar a coleta!
+    spawnPickup(10.2, 11.4, 'fire');
+    spawnPickup(13.8, 12.6, 'shield');
+
+    startHorde(1);
+}
+
+function startGameFlow() {
+    SoundFX.init();
+    document.getElementById('titleScreen').classList.add('hidden');
+    document.getElementById('gameOverModal').classList.add('hidden');
+    document.getElementById('pauseModal').classList.add('hidden');
+    document.getElementById('upgradeModal').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+
+    if (game.touch.enabled) {
+        document.getElementById('touchControls').classList.remove('hidden');
+    }
+
+    game.gameState = STATE_PLAYING;
+    resetGame();
+    updateHUD(true);
+}
+
+function update(dt) {
+    game.timeElapsed += dt;
+
+    // Câmera lenta animada na tela inicial
+    if (game.gameState === STATE_TITLE) {
+        game.camX = 12 + Math.cos(game.timeElapsed * 0.25) * 2.2;
+        game.camY = 12 + Math.sin(game.timeElapsed * 0.25) * 2.2;
+        return;
+    }
+
+    if (game.gameState !== STATE_PLAYING || !game.player) return;
+
+    // Banner de horda
+    updateWaveBanner(dt);
+
+    // Screen Shake
+    updateShake(dt);
+
+    // Jogador, movimento, dash, mira, disparo e drones
+    updatePlayer(dt);
+
+    // Câmera suave com leve antecipação da mira
+    updateCamera(dt);
+
+    // Suprimentos aleatórios, spawn de zumbis/chefe e fim de horda
+    if (updateHordeSpawning(dt)) {
+        return;
+    }
+
+    // Projéteis do jogador e dos chefes
+    updateProjectiles(dt);
+
+    // Avisos telegrafados, zumbis e chefes
+    updateEnemiesAndTelegraphs(dt);
+
+    // Pickups (upgrades minors no chão)
+    updatePickups(dt);
+
+    // Partículas, ondas de choque e textos flutuantes
+    updateEffects(dt);
+
+    // Atualiza HUD periodicamente
+    game.hudTimer -= dt;
+    if (game.hudTimer <= 0) {
+        game.hudTimer = 0.09;
+        updateHUD(false);
+    }
+}
+
+let lastFrameTime = 0;
+let appInitialized = false;
+
+function gameLoop(timestamp) {
+    if (!lastFrameTime) lastFrameTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+    lastFrameTime = timestamp;
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(gameLoop);
+}
+
+function bindUIButtons() {
+    document.getElementById('btnStartGame').addEventListener('click', startGameFlow);
+    document.getElementById('btnPlayAgain').addEventListener('click', startGameFlow);
+    document.getElementById('btnResume').addEventListener('click', resumeGame);
+    document.getElementById('btnRestartFromPause').addEventListener('click', startGameFlow);
+    document.getElementById('btnPause').addEventListener('click', () => {
+        if (game.gameState === STATE_PLAYING) pauseGame();
+        else if (game.gameState === STATE_PAUSED) resumeGame();
+    });
+    document.getElementById('btnMute').addEventListener('click', () => {
+        const isMuted = SoundFX.toggleMute();
+        document.getElementById('btnMute').textContent = isMuted ? '🔇' : '🔊';
+    });
+}
+
+function initApp() {
+    if (appInitialized) return;
+    appInitialized = true;
+
+    const canvas = document.getElementById('gameCanvas');
+    initCanvas(canvas);
+    setOnNextHorde(startHorde);
+
+    buildUrbanCity();
+    resizeCanvas();
+
+    setupInputs({
+        onDash: triggerDash,
+        onPause: pauseGame,
+        onResume: resumeGame,
+        onSelectMajor: selectMajorUpgrade
+    });
+    setupTouchControls({ onDash: triggerDash });
+    bindUIButtons();
+    initHighScoreBanner();
+
+    window.addEventListener('resize', resizeCanvas);
+    requestAnimationFrame(gameLoop);
+}
+
+window.addEventListener('load', initApp);
+if (document.readyState !== 'loading') {
+    initApp();
+}

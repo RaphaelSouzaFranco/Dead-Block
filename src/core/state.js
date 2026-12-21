@@ -1,0 +1,200 @@
+// =====================================================================
+// ESTADO CENTRALIZADO DA PARTIDA E AUXILIARES DE ENTIDADES
+// =====================================================================
+import { STATE_TITLE } from './config.js';
+
+let initialBestScore = 0;
+let initialBestHorde = 0;
+
+try {
+    initialBestScore = parseInt(localStorage.getItem('deadblock_best_score') || '0', 10) || 0;
+    initialBestHorde = parseInt(localStorage.getItem('deadblock_best_horde') || '0', 10) || 0;
+} catch (e) {}
+
+export const game = {
+    // Canvas e escala pixel art
+    canvas: null,
+    ctx: null,
+    pixelScale: 3,
+    viewW: 320,
+    viewH: 180,
+
+    // Mapa urbano
+    mapGrid: [],
+    tileNoise: [],
+    obstacles: [],
+    streetLights: [],
+
+    // Estado geral e temporizadores
+    gameState: STATE_TITLE,
+    timeElapsed: 0,
+    hudTimer: 0,
+    waveBannerTimer: 0,
+
+    // Entidades da partida
+    player: null,
+    zombies: [],
+    bullets: [],
+    enemyBullets: [],
+    bossTelegraphs: [],
+    pickups: [],
+    particles: [],
+    decals: [],
+    floatingTexts: [],
+    shockwaves: [],
+
+    // Estado da Horda
+    horde: 1,
+    hordeTotalZombies: 0,
+    hordeSpawned: 0,
+    hordeKilled: 0,
+    bossSpawnedThisHorde: false,
+    spawnTimer: 0,
+    hordeClearDelay: 0,
+    supplyDropTimer: 14,
+    currentMajorChoices: [],
+
+    // Câmera e Screen Shake
+    camX: 12,
+    camY: 12,
+    shakeMag: 0,
+    shakeTime: 0,
+
+    // Pontuação e Recorde
+    score: 0,
+    totalKills: 0,
+    bestScore: initialBestScore,
+    bestHorde: initialBestHorde,
+
+    // Estado de Inputs
+    keys: {},
+    mouse: { sx: 0, sy: 0, down: false, active: false },
+    touch: {
+        enabled: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0),
+        moveX: 0,
+        moveY: 0,
+        aimX: 0,
+        aimY: 0,
+        aimActive: false
+    }
+};
+
+export function saveRecords() {
+    try {
+        if (game.score > game.bestScore) {
+            game.bestScore = game.score;
+            localStorage.setItem('deadblock_best_score', String(game.bestScore));
+        }
+        if (game.horde > game.bestHorde) {
+            game.bestHorde = game.horde;
+            localStorage.setItem('deadblock_best_horde', String(game.bestHorde));
+        }
+    } catch (e) {}
+}
+
+export function createPlayer() {
+    return {
+        x: 12.0,
+        y: 12.0,
+        vx: 0,
+        vy: 0,
+        radius: 0.3,
+        hp: 100,
+        maxHp: 100,
+        shield: 0,
+        shieldTimer: 0,
+        speed: 4.3,
+        damage: 22,
+        fireRate: 4.8, // tiros por segundo
+        fireCooldown: 0,
+        multishot: 1,
+        critChance: 0.1,
+        critMult: 1.8,
+        knockback: 1.6,
+        ricochet: 0,
+        viralChance: 0,
+        cryoDuration: 0,
+        shockDashLevel: 0,
+        drones: 0,
+        droneAngle: 0,
+        droneCooldown: 0,
+        vampLevel: 0,
+        vampCounter: 0,
+        pickupRadius: 0.95,
+        dropBonus: 0,
+        // Munições e buffs menores
+        fireAmmo: 0,
+        pierceAmmo: 0,
+        explosiveAmmo: 0,
+        adrenalineTimer: 0,
+        // Dash e invulnerabilidade
+        dashCooldown: 2.2,
+        dashTimer: 0,
+        dashActive: 0,
+        dashDirX: 0,
+        dashDirY: 0,
+        invulnTimer: 0,
+        hitFlash: 0,
+        walkPhase: 0,
+        aimAngle: 0,
+        facingLeft: false,
+        muzzleFlash: 0,
+        majors: {}
+    };
+}
+
+export function resetGameState() {
+    game.player = createPlayer();
+    game.zombies = [];
+    game.bullets = [];
+    game.enemyBullets = [];
+    game.bossTelegraphs = [];
+    game.pickups = [];
+    game.particles = [];
+    game.decals = [];
+    game.floatingTexts = [];
+    game.shockwaves = [];
+
+    game.horde = 1;
+    game.score = 0;
+    game.totalKills = 0;
+    game.bossSpawnedThisHorde = false;
+    game.hordeClearDelay = 0;
+    game.supplyDropTimer = 11;
+    game.shakeTime = 0;
+    game.shakeMag = 0;
+    game.camX = game.player.x;
+    game.camY = game.player.y;
+}
+
+export function spawnParticles(wx, wy, count, color, speed = 2.4, life = 0.35, zHeight = 6) {
+    for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = speed * (0.4 + Math.random() * 0.9);
+        game.particles.push({
+            x: wx,
+            y: wy,
+            z: zHeight + Math.random() * 3,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            vz: 8 + Math.random() * 14,
+            color,
+            size: Math.random() < 0.35 ? 2 : 1,
+            life: life * (0.7 + Math.random() * 0.5),
+            maxLife: life
+        });
+    }
+}
+
+export function spawnFloatingText(wx, wy, text, color = '#ffffff', scale = 1) {
+    game.floatingTexts.push({
+        x: wx,
+        y: wy,
+        z: 14,
+        text,
+        color,
+        scale,
+        life: 0.95,
+        maxLife: 0.95
+    });
+}

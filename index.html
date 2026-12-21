@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DEAD BLOCK — Sobrevivência Isométrica Pixel Art</title>
+    <link rel="icon" type="image/png" href="./favicon.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./src/styles/main.css">
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+    <!-- Canvas Principal do Jogo (Pixel Art Isométrico) -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Sobreposição Sutil de Scanlines -->
+    <div class="scanlines fixed inset-0 z-10"></div>
+
+    <!-- =========================================================
+         HUD IN-GAME
+         ========================================================= -->
+    <div id="hud" class="hidden fixed inset-0 z-20 pointer-events-none p-2 sm:p-4 flex flex-col justify-between">
+        <!-- Linha Superior do HUD -->
+        <div class="flex items-start justify-between gap-2 w-full">
+            <!-- Esquerda: Vida, Escudo e Munições/Buffs Menores -->
+            <div class="flex flex-col gap-2 max-w-[46%] sm:max-w-xs">
+                <div class="pixel-panel rounded-md p-2 sm:p-3">
+                    <!-- Barra de Vida -->
+                    <div class="flex items-center justify-between text-[10px] sm:text-xs mb-1">
+                        <span class="text-rose-400 font-bold tracking-wider">VIDA</span>
+                        <span id="hpText" class="text-white font-bold">100/100</span>
+                    </div>
+                    <div class="w-36 sm:w-52 h-3.5 sm:h-4 bg-slate-900 border-2 border-slate-700 overflow-hidden relative">
+                        <div id="hpBar" class="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-100" style="width: 100%;"></div>
+                    </div>
+
+                    <!-- Barra de Escudo Temporário -->
+                    <div id="shieldContainer" class="mt-2 hidden">
+                        <div class="flex items-center justify-between text-[9px] sm:text-[11px] mb-0.5">
+                            <span class="text-cyan-300 font-bold">ESCUDO TEMP.</span>
+                            <span id="shieldText" class="text-cyan-200">25 (18s)</span>
+                        </div>
+                        <div class="w-36 sm:w-52 h-2.5 bg-slate-900 border-2 border-cyan-900 overflow-hidden">
+                            <div id="shieldBar" class="h-full bg-gradient-to-r from-cyan-500 to-sky-300 transition-all duration-100" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Badges de Upgrades Menores Ativos (Munições Especiais e Adrenalina) -->
+                <div id="activeBuffs" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- Centro: Horda Atual e Progresso -->
+            <div class="pixel-panel rounded-md px-3 py-1.5 sm:px-5 sm:py-2.5 text-center">
+                <div id="hordeTitle" class="font-pixel text-[10px] sm:text-sm text-amber-400 tracking-wider">HORDA 1</div>
+                <div id="zombiesRemaining" class="text-[10px] sm:text-xs text-slate-300 mt-1">ZUMBIS: 0/0</div>
+                <div class="w-24 sm:w-40 h-2 bg-slate-900 border border-slate-600 mt-1 mx-auto overflow-hidden">
+                    <div id="hordeProgressBar" class="h-full bg-amber-500 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- Direita: Pontos, Abates, Controles de Som/Pausa -->
+            <div class="flex flex-col items-end gap-2">
+                <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                    <div class="pixel-panel rounded-md px-2.5 py-1.5 sm:px-3 sm:py-2 text-right">
+                        <div class="text-[9px] sm:text-[11px] text-slate-400">ABATES <span id="killsText" class="text-emerald-400 font-bold ml-1">0</span></div>
+                        <div class="text-[10px] sm:text-xs text-amber-300 font-bold" id="scoreText">0 PTS</div>
+                    </div>
+                    <button id="btnMute" title="Som (M)" class="pixel-btn bg-slate-700 text-white rounded-md px-2.5 py-2 text-xs sm:text-sm">🔊</button>
+                    <button id="btnPause" title="Pausar (P)" class="pixel-btn bg-slate-700 text-white rounded-md px-2.5 py-2 text-xs sm:text-sm">⏸</button>
+                </div>
+
+                <!-- Lista Compacta de Upgrades Majors Acumulados -->
+                <div id="majorTray" class="flex flex-wrap justify-end gap-1 max-w-[140px] sm:max-w-[240px]"></div>
+            </div>
+        </div>
+
+        <!-- Barra de Vida do Chefe (Aparece a cada 5 hordas) -->
+        <div id="bossHud" class="hidden fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 w-[90%] max-w-lg z-20 pointer-events-none">
+            <div class="pixel-panel rounded-md px-3 py-2 border-rose-500/90 shadow-[0_0_24px_rgba(225,29,72,0.35)]">
+                <div class="flex items-center justify-between text-[10px] sm:text-xs mb-1 gap-2">
+                    <div class="flex items-center gap-1.5 truncate">
+                        <span class="text-rose-400">☠</span>
+                        <span id="bossName" class="font-pixel text-[9px] sm:text-[11px] text-rose-300 truncate">COLOSSO DO ASFALTO</span>
+                        <span id="bossPhaseTag" class="hidden px-1.5 py-0.5 text-[8px] sm:text-[9px] bg-rose-600 text-white rounded font-bold">FÚRIA</span>
+                    </div>
+                    <span id="bossHpText" class="text-rose-200 font-bold shrink-0">650/650</span>
+                </div>
+                <div class="w-full h-3.5 sm:h-4 bg-slate-950 border-2 border-rose-900 overflow-hidden">
+                    <div id="bossHpBar" class="h-full bg-gradient-to-r from-rose-700 via-red-500 to-amber-400 transition-all duration-100" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Banner Central de Notificação de Horda / Evento -->
+        <div id="waveBanner" class="hidden fixed top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none z-30">
+            <div id="waveBannerTitle" class="font-pixel text-xl sm:text-4xl text-amber-400 drop-shadow-[0_4px_0_rgba(0,0,0,0.95)]">HORDA 1</div>
+            <div id="waveBannerSub" class="text-xs sm:text-base text-slate-100 bg-slate-950/80 px-4 py-1 mt-2 border-2 border-amber-500/60 inline-block">SOBREVIVA À INVASÃO!</div>
+        </div>
+
+        <!-- Linha Inferior do HUD: Dash e Dicas Desktop -->
+        <div class="flex items-end justify-between w-full">
+            <div class="pixel-panel rounded-md px-3 py-2 flex items-center gap-3">
+                <div>
+                    <div class="text-[9px] sm:text-[11px] text-sky-300 font-bold">DASH [ESPAÇO]</div>
+                    <div class="w-24 sm:w-32 h-2.5 bg-slate-900 border border-slate-600 mt-1 overflow-hidden">
+                        <div id="dashBar" class="h-full bg-sky-400 transition-all duration-75" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <div class="hidden md:block text-[10px] text-slate-400 border-l border-slate-700 pl-3 leading-relaxed">
+                    <div><span class="text-slate-200">WASD</span> Mover &bull; <span class="text-slate-200">MOUSE</span> Mirar/Atirar</div>
+                    <div>Passe por cima dos <span class="text-amber-300">itens</span> para coletar!</div>
+                </div>
+            </div>
+            <div id="weaponStatsHud" class="hidden sm:block pixel-panel rounded-md px-3 py-1.5 text-[10px] text-slate-300">
+                DANO: <span id="statDmg" class="text-white font-bold">22</span> &bull;
+                TIROS: <span id="statMulti" class="text-white font-bold">1</span> &bull;
+                CRÍT: <span id="statCrit" class="text-white font-bold">10%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         CONTROLES TOUCH (MOBILE / TABLET)
+         ========================================================= -->
+    <div id="touchControls" class="hidden fixed inset-0 z-20 pointer-events-none">
+        <!-- Joystick Esquerdo: Movimento -->
+        <div id="moveStick" class="joystick-base pointer-events-auto fixed bottom-6 left-5 w-28 h-28">
+            <div id="moveKnob" class="joystick-knob w-12 h-12"></div>
+        </div>
+
+        <!-- Joystick Direito: Mira e Disparo Automático -->
+        <div id="aimStick" class="joystick-base pointer-events-auto fixed bottom-6 right-5 w-28 h-28 border-rose-400/60">
+            <div id="aimKnob" class="joystick-knob w-12 h-12 bg-rose-400/80"></div>
+        </div>
+
+        <!-- Botão de Dash Touch -->
+        <button id="touchDashBtn" class="pixel-btn pointer-events-auto fixed bottom-36 right-7 bg-sky-600 text-white rounded-full w-14 h-14 text-[10px] flex items-center justify-center">
+            DASH
+        </button>
+    </div>
+
+    <!-- =========================================================
+         TELA INICIAL (TITLE SCREEN)
+         ========================================================= -->
+    <div id="titleScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px]">
+        <div class="pixel-panel rounded-xl max-w-2xl w-full p-5 sm:p-8 text-center">
+            <div class="inline-block px-3 py-1 bg-rose-950/90 border-2 border-rose-500 text-rose-300 text-[10px] sm:text-xs mb-3 rounded">
+                SURVIVAL ISOMÉTRICO PIXEL ART
+            </div>
+            <h1 class="font-pixel text-2xl sm:text-5xl text-amber-400 drop-shadow-[0_5px_0_#000] tracking-wider leading-tight">
+                DEAD BLOCK
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mt-3 max-w-lg mx-auto leading-relaxed">
+                O quarteirão caiu. Enfrente <span class="text-rose-400 font-bold">hordas infinitas de zumbis</span> nas ruas da cidade, passe por cima de suprimentos táticos no chão e escolha <span class="text-amber-300 font-bold">upgrades majors</span> ao final de cada onda.
+            </p>
+
+            <!-- Guia Rápido -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-5 text-left text-[11px] sm:text-xs">
+                <div class="bg-slate-900/90 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-sky-400 font-bold mb-1">CONTROLES</div>
+                    <p class="text-slate-300"><b>WASD</b> ou <b>Setas</b> para mover, <b>Mouse</b> para mirar e atirar, <b>Espaço</b> para Dash evasivo (com suporte Touch).</p>
+                </div>
+                <div class="bg-slate-900/90 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-emerald-400 font-bold mb-1">UPGRADES MINORS</div>
+                    <p class="text-slate-300">Passe por cima no chão: <b>+25 Escudo Temp.</b>, <b>10 Balas Incendiárias</b>, <b>Perfurantes</b>, <b>Explosivas</b>, <b>Kit Médico</b> e <b>Adrenalina</b>.</p>
+                </div>
+                <div class="bg-slate-900/90 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-amber-400 font-bold mb-1">MAJORS &amp; CHEFES</div>
+                    <p class="text-slate-300">Ao fim de cada horda escolha <b>1 entre 3 melhorias</b> poderosas — e enfrente um <b>Chefe a cada 5 hordas!</b></p>
+                </div>
+            </div>
+
+            <div id="highScoreBanner" class="hidden mt-4 text-xs text-amber-300 bg-amber-950/40 border border-amber-600/50 rounded py-1.5 px-3 inline-block">
+                RECORDE: <span id="bestHordeText">0</span> HORDAS &bull; <span id="bestScoreText">0</span> PTS
+            </div>
+
+            <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button id="btnStartGame" class="pixel-btn animate-pulse-slow bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 rounded-lg px-7 py-4 text-xs sm:text-sm w-full sm:w-auto">
+                    ▶ INICIAR SOBREVIVÊNCIA
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL DE UPGRADE MAJOR (FIM DE HORDA — 1 DE 3)
+         ========================================================= -->
+    <div id="upgradeModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-[3px] overflow-y-auto">
+        <div class="pixel-panel rounded-xl max-w-4xl w-full p-4 sm:p-7 text-center my-auto">
+            <div class="text-emerald-400 text-xs sm:text-sm font-bold tracking-widest mb-1" id="upgradeClearedLabel">HORDA 1 ELIMINADA!</div>
+            <h2 class="font-pixel text-base sm:text-2xl text-amber-400 drop-shadow-[0_3px_0_#000]">
+                ESCOLHA UM UPGRADE MAJOR
+            </h2>
+            <p class="text-slate-400 text-[11px] sm:text-xs mt-1.5">
+                Clique em uma carta ou pressione <span class="text-white">[1]</span>, <span class="text-white">[2]</span> ou <span class="text-white">[3]</span>
+            </p>
+
+            <!-- Container das 3 Cartas -->
+            <div id="upgradeCardsContainer" class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5 mt-5">
+                <!-- Preenchido dinamicamente via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL DE PAUSA
+         ========================================================= -->
+    <div id="pauseModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80">
+        <div class="pixel-panel rounded-xl max-w-sm w-full p-6 text-center">
+            <h2 class="font-pixel text-lg sm:text-xl text-amber-400">PAUSADO</h2>
+            <p class="text-slate-400 text-xs mt-2">Respire fundo. Os zumbis aguardam lá fora.</p>
+            <div class="mt-6 flex flex-col gap-3">
+                <button id="btnResume" class="pixel-btn bg-emerald-500 text-slate-950 rounded-lg py-3 text-xs">
+                    ▶ CONTINUAR
+                </button>
+                <button id="btnRestartFromPause" class="pixel-btn bg-slate-700 text-white rounded-lg py-3 text-xs">
+                    ↻ REINICIAR RUN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL DE GAME OVER
+         ========================================================= -->
+    <div id="gameOverModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-[2px]">
+        <div class="pixel-panel rounded-xl max-w-md w-full p-6 sm:p-7 text-center border-rose-500/80">
+            <div class="text-rose-400 text-xs font-bold tracking-widest">VOCÊ CAIU NO QUARTEIRÃO</div>
+            <h2 class="font-pixel text-xl sm:text-3xl text-rose-500 drop-shadow-[0_4px_0_#000] mt-2">
+                GAME OVER
+            </h2>
+
+            <div class="grid grid-cols-2 gap-2.5 mt-5 text-left text-xs">
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-slate-400 text-[10px]">HORDA ALCANÇADA</div>
+                    <div id="goHorde" class="font-pixel text-base text-amber-400 mt-1">1</div>
+                </div>
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-slate-400 text-[10px]">ZUMBIS ABATIDOS</div>
+                    <div id="goKills" class="font-pixel text-base text-emerald-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-slate-400 text-[10px]">PONTUAÇÃO</div>
+                    <div id="goScore" class="font-pixel text-sm text-white mt-1">0 PTS</div>
+                </div>
+                <div class="bg-slate-900 border-2 border-slate-700 rounded-lg p-3">
+                    <div class="text-slate-400 text-[10px]">SEU RECORDE</div>
+                    <div id="goBest" class="font-pixel text-sm text-sky-400 mt-1">0 PTS</div>
+                </div>
+            </div>
+
+            <div id="goUpgradesList" class="mt-4 bg-slate-900/90 border border-slate-700 rounded-lg p-3 text-[11px] text-slate-300 text-left"></div>
+
+            <button id="btnPlayAgain" class="pixel-btn mt-6 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 rounded-lg px-6 py-4 text-xs sm:text-sm w-full">
+                ↻ JOGAR NOVAMENTE
+            </button>
+        </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+</body>
+</html>
