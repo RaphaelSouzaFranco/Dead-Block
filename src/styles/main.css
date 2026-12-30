@@ -262,4 +262,30 @@ html, body {
     cursor: pointer;
 }
 
+/* Cards do Seletor de Mapas / Dificuldades */
+.map-card {
+    background: linear-gradient(180deg, #161d2e 0%, #0e1320 100%);
+    border: 2px solid #334155;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.65);
+    transition: transform 0.1s ease, border-color 0.1s ease, box-shadow 0.1s ease;
+    cursor: pointer;
+}
+
+.map-card:hover:not(.locked) {
+    transform: translateY(-2px);
+    border-color: #94a3b8;
+}
+
+.map-card.selected {
+    border-color: #facc15;
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.25), 0 4px 0 rgba(0, 0, 0, 0.75);
+}
+
+.map-card.locked {
+    opacity: 0.58;
+    cursor: not-allowed;
+    filter: grayscale(0.4);
+}
+
+
 

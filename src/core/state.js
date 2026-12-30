@@ -3,6 +3,7 @@
 // =====================================================================
 import { STATE_TITLE } from './config.js';
 import { loadUnlockedAchievements } from '../data/achievements.js';
+import { MAPS, DEFAULT_MAP_ID, getMapById, loadMapRecords, saveMapRecords, isMapUnlocked } from '../data/maps.js';
 
 export function createMatchStats() {
     return {
@@ -46,11 +47,16 @@ export const game = {
     viewW: 320,
     viewH: 180,
 
-    // Mapa urbano
+    // Mapa urbano e dificuldade
+    selectedMapId: DEFAULT_MAP_ID,
+    currentMap: getMapById(DEFAULT_MAP_ID),
     mapGrid: [],
     tileNoise: [],
     obstacles: [],
     streetLights: [],
+    hazards: [],
+    playerHazardTick: 0,
+    playerInOil: false,
 
     // Estado geral e temporizadores
     gameState: STATE_TITLE,
@@ -87,11 +93,13 @@ export const game = {
     shakeMag: 0,
     shakeTime: 0,
 
-    // Pontuação e Recorde
+    // Pontuação e Recorde (global + por mapa)
     score: 0,
     totalKills: 0,
     bestScore: initialBestScore,
     bestHorde: initialBestHorde,
+    mapRecords: loadMapRecords(initialBestHorde, initialBestScore),
+    runUnlockedMaps: [],
 
     // Estatísticas detalhadas da partida e Conquistas
     stats: createMatchStats(),
@@ -115,6 +123,25 @@ export const game = {
 };
 
 export function saveRecords() {
+    const previouslyUnlocked = new Set(
+        MAPS.filter(m => isMapUnlocked(m, game.mapRecords, game.bestHorde)).map(m => m.id)
+    );
+
+    const mapId = game.selectedMapId || DEFAULT_MAP_ID;
+    if (!game.mapRecords[mapId]) {
+        game.mapRecords[mapId] = { bestHorde: 0, bestScore: 0 };
+    }
+
+    let mapRecChanged = false;
+    if (game.score > game.mapRecords[mapId].bestScore) {
+        game.mapRecords[mapId].bestScore = game.score;
+        mapRecChanged = true;
+    }
+    if (game.horde > game.mapRecords[mapId].bestHorde) {
+        game.mapRecords[mapId].bestHorde = game.horde;
+        mapRecChanged = true;
+    }
+
     try {
         if (game.score > game.bestScore) {
             game.bestScore = game.score;
@@ -124,7 +151,22 @@ export function saveRecords() {
             game.bestHorde = game.horde;
             localStorage.setItem('deadblock_best_horde', String(game.bestHorde));
         }
+        if (mapRecChanged) {
+            saveMapRecords(game.mapRecords);
+        }
     } catch (e) {}
+
+    // Detecta mapas recém-desbloqueados nesta atualização
+    const newlyUnlocked = [];
+    for (const m of MAPS) {
+        if (!previouslyUnlocked.has(m.id) && isMapUnlocked(m, game.mapRecords, game.bestHorde)) {
+            newlyUnlocked.push(m);
+            if (!game.runUnlockedMaps.includes(m.id)) {
+                game.runUnlockedMaps.push(m.id);
+            }
+        }
+    }
+    return newlyUnlocked;
 }
 
 export function createPlayer() {
@@ -221,9 +263,12 @@ export function resetGameState() {
     game.totalKills = 0;
     game.stats = createMatchStats();
     game.runUnlockedAchievements = [];
+    game.runUnlockedMaps = [];
     game.achievementQueue = [];
     game.achievementToastTimer = 0;
     game.achievementCheckTimer = 0;
+    game.playerHazardTick = 0;
+    game.playerInOil = false;
     game.bossSpawnedThisHorde = false;
     game.hordeClearDelay = 0;
     game.supplyDropTimer = 11;

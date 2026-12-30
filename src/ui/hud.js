@@ -7,11 +7,17 @@ import { SoundFX } from '../core/audio.js';
 import { MajorIcons } from '../assets/sprites.js';
 import { MAJOR_UPGRADES, BONUS_MAJOR_UPGRADES } from '../data/upgrades.js';
 import { ACHIEVEMENTS, evaluateAchievements } from '../data/achievements.js';
+import { MAPS, isMapUnlocked } from '../data/maps.js';
 
 let onNextHordeCallback = null;
+let onSelectMapCallback = null;
 
 export function setOnNextHorde(cb) {
     onNextHordeCallback = cb;
+}
+
+export function setOnSelectMap(cb) {
+    onSelectMapCallback = cb;
 }
 
 function formatDuration(seconds) {
@@ -23,6 +29,7 @@ function formatDuration(seconds) {
 
 function getAchievementContext() {
     return {
+        mapId: game.selectedMapId,
         horde: game.horde,
         score: game.score,
         totalKills: game.totalKills,
@@ -72,6 +79,59 @@ export function syncAudioUI() {
     if (sfxLabel) sfxLabel.textContent = (sfxMuted || sfxVolume <= 0) ? 'MUDO' : `${sfxPct}%`;
 }
 
+export function renderMapSelector() {
+    const container = document.getElementById('mapSelector');
+    if (!container) return;
+
+    // Garante que o mapa selecionado esteja desbloqueado
+    const selectedDef = MAPS.find(m => m.id === game.selectedMapId) || MAPS[0];
+    if (!isMapUnlocked(selectedDef, game.mapRecords, game.bestHorde)) {
+        game.selectedMapId = MAPS[0].id;
+    }
+
+    container.innerHTML = '';
+
+    for (const m of MAPS) {
+        const unlocked = isMapUnlocked(m, game.mapRecords, game.bestHorde);
+        const isSelected = unlocked && game.selectedMapId === m.id;
+        const rec = game.mapRecords[m.id] || { bestHorde: 0, bestScore: 0 };
+
+        const badgeClass = m.accent === 'rose'
+            ? 'bg-rose-950/90 text-rose-300 border-rose-500/80'
+            : m.accent === 'amber'
+                ? 'bg-amber-950/90 text-amber-300 border-amber-500/80'
+                : 'bg-emerald-950/90 text-emerald-300 border-emerald-500/80';
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.disabled = !unlocked;
+        card.className = `map-card rounded-lg p-2.5 text-left flex flex-col justify-between gap-1.5 ${isSelected ? 'selected' : ''} ${unlocked ? '' : 'locked'}`;
+        card.innerHTML = `
+            <div>
+                <div class="flex items-center justify-between gap-1 mb-1">
+                    <span class="px-1.5 py-0.5 text-[9px] font-bold border rounded ${badgeClass}">${m.difficultyLabel}</span>
+                    <span class="text-[9px] text-amber-300 font-bold">${m.scoreMult.toFixed(m.scoreMult % 1 === 0 ? 1 : 2)}× PTS</span>
+                </div>
+                <div class="font-pixel text-[10px] sm:text-[11px] text-white leading-snug">${m.name}</div>
+                <div class="text-[10px] text-slate-300 mt-1 leading-snug">${m.summary}</div>
+            </div>
+            <div class="pt-1.5 mt-1 border-t border-slate-700/70 flex items-center justify-between gap-1 text-[9px]">
+                ${unlocked
+                    ? `<span class="text-slate-400">${rec.bestHorde > 0 ? `REC: H${rec.bestHorde} • ${rec.bestScore}` : m.hazardSummary}</span>
+                       <span class="${isSelected ? 'text-amber-300 font-bold' : 'text-slate-500'}">${isSelected ? '★ ATIVO' : 'SELECIONAR'}</span>`
+                    : `<span class="text-rose-300 font-bold">🔒 ${m.unlockReq.label}</span>`
+                }
+            </div>
+        `;
+        if (unlocked) {
+            card.addEventListener('click', () => {
+                if (onSelectMapCallback) onSelectMapCallback(m.id);
+            });
+        }
+        container.appendChild(card);
+    }
+}
+
 export function initHighScoreBanner() {
     if (game.bestScore > 0 || game.bestHorde > 0) {
         document.getElementById('highScoreBanner').classList.remove('hidden');
@@ -79,6 +139,7 @@ export function initHighScoreBanner() {
         document.getElementById('bestScoreText').textContent = String(game.bestScore);
     }
     updateTitleAchievementsCount();
+    renderMapSelector();
 }
 
 export function showWaveBanner(title, sub) {
@@ -116,6 +177,20 @@ export function checkAndNotifyAchievements({ playSound = true } = {}) {
     return newlyUnlocked;
 }
 
+export function notifyNewlyUnlockedMaps(maps) {
+    if (!maps || maps.length === 0) return;
+    for (const m of maps) {
+        game.achievementQueue.push({
+            header: 'NOVO MAPA DESBLOQUEADO!',
+            icon: '🗺️',
+            name: `${m.name} (${m.difficultyLabel})`,
+            desc: m.summary
+        });
+    }
+    SoundFX.achievement();
+    renderMapSelector();
+}
+
 export function updateAchievementToast(dt) {
     const toastEl = document.getElementById('achievementToast');
     if (!toastEl) return;
@@ -130,6 +205,8 @@ export function updateAchievementToast(dt) {
 
     if (game.achievementQueue.length > 0) {
         const next = game.achievementQueue.shift();
+        const headerEl = document.getElementById('achToastHeader');
+        if (headerEl) headerEl.textContent = next.header || 'CONQUISTA DESBLOQUEADA!';
         document.getElementById('achToastIcon').textContent = next.icon;
         document.getElementById('achToastTitle').textContent = next.name;
         document.getElementById('achToastDesc').textContent = next.desc;
@@ -258,7 +335,7 @@ export function openMajorUpgradeModal() {
         game.currentMajorChoices = [...BONUS_MAJOR_UPGRADES];
     }
 
-    const bonusPts = isBossHorde ? game.horde * 250 : game.horde * 150;
+    const bonusPts = Math.round((isBossHorde ? game.horde * 250 : game.horde * 150) * (game.currentMap ? game.currentMap.scoreMult : 1));
     document.getElementById('upgradeClearedLabel').textContent = isBossHorde
         ? `☠ CHEFE DA HORDA ${game.horde} DERROTADO! (+${bonusPts} PTS)`
         : `HORDA ${game.horde} ELIMINADA! (+${bonusPts} PTS)`;
@@ -341,6 +418,7 @@ export function resumeGame() {
 export function triggerGameOver() {
     const player = game.player;
     const stats = game.stats;
+    const map = game.currentMap;
     game.gameState = STATE_GAMEOVER;
     SoundFX.gameOver();
     saveRecords();
@@ -348,10 +426,38 @@ export function triggerGameOver() {
     // Avaliação final das conquistas da partida
     checkAndNotifyAchievements({ playSound: false });
 
+    const mapBadge = document.getElementById('goMapBadge');
+    if (mapBadge && map) {
+        const colorCls = map.accent === 'rose'
+            ? 'bg-rose-950/80 border-rose-500/70 text-rose-300'
+            : map.accent === 'amber'
+                ? 'bg-amber-950/80 border-amber-500/70 text-amber-300'
+                : 'bg-emerald-950/80 border-emerald-500/70 text-emerald-300';
+        mapBadge.className = `inline-block mt-1.5 px-2.5 py-0.5 text-[10px] font-bold border rounded ${colorCls}`;
+        mapBadge.textContent = `${map.difficultyLabel} • ${map.name.toUpperCase()} (${map.scoreMult}× PTS)`;
+    }
+
+    const unlockedBanner = document.getElementById('goUnlockedMapBanner');
+    if (unlockedBanner) {
+        if (game.runUnlockedMaps.length > 0) {
+            const labels = game.runUnlockedMaps
+                .map(id => MAPS.find(m => m.id === id))
+                .filter(Boolean)
+                .map(m => `<b>${m.name} (${m.difficultyLabel})</b>`)
+                .join(', ');
+            unlockedBanner.innerHTML = `🗺️ <b>NOVO MAPA DESBLOQUEADO!</b> Agora disponível no Menu Inicial: ${labels}`;
+            unlockedBanner.classList.remove('hidden');
+        } else {
+            unlockedBanner.classList.add('hidden');
+            unlockedBanner.innerHTML = '';
+        }
+    }
+
+    const mapRec = game.mapRecords[game.selectedMapId] || { bestScore: game.bestScore };
     document.getElementById('goHorde').textContent = String(game.horde);
     document.getElementById('goKills').textContent = String(game.totalKills);
     document.getElementById('goScore').textContent = `${game.score} PTS`;
-    document.getElementById('goBest').textContent = `${game.bestScore} PTS`;
+    document.getElementById('goBest').textContent = `${mapRec.bestScore} PTS`;
 
     // Faixa de novas conquistas desbloqueadas nesta run
     const newBanner = document.getElementById('goNewAchievementsBanner');
@@ -471,7 +577,18 @@ export function updateHUD(force = false) {
     }
     buffsEl.innerHTML = badges.join('');
 
-    // Horda e Progresso
+    // Horda, Mapa e Progresso
+    const mapBadge = document.getElementById('hudMapBadge');
+    if (mapBadge && game.currentMap) {
+        const badgeCol = game.currentMap.accent === 'rose'
+            ? 'text-rose-400'
+            : game.currentMap.accent === 'amber'
+                ? 'text-amber-300'
+                : 'text-emerald-400';
+        mapBadge.className = `text-[8px] sm:text-[9px] font-bold tracking-wider mb-0.5 ${badgeCol}`;
+        mapBadge.textContent = `${game.currentMap.difficultyLabel} • ${game.currentMap.shortName}`;
+    }
+
     const remaining = Math.max(0, game.hordeTotalZombies - game.hordeKilled);
     document.getElementById('hordeTitle').textContent = (game.horde % 5 === 0) ? `HORDA ${game.horde} ☠` : `HORDA ${game.horde}`;
     document.getElementById('zombiesRemaining').textContent = `ZUMBIS: ${remaining}/${game.hordeTotalZombies}`;

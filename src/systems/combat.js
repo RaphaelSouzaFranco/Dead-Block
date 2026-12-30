@@ -200,7 +200,8 @@ export function killZombie(z) {
     } else if (game.stats.killsByType[z.type] !== undefined) {
         game.stats.killsByType[z.type]++;
     }
-    game.score += z.score * Math.max(1, Math.ceil(game.horde * 0.5));
+    const scoreMult = game.currentMap ? game.currentMap.scoreMult : 1.0;
+    game.score += Math.round(z.score * Math.max(1, Math.ceil(game.horde * 0.5)) * scoreMult);
     SoundFX.zombieDie();
 
     // Marca no asfalto
@@ -260,15 +261,18 @@ export function killZombie(z) {
     }
 
     // Chance de dropar Upgrade Minor no chão
-    const dropChance = z.dropChance * (1 + (player ? player.dropBonus : 0));
+    const dropMult = game.currentMap ? game.currentMap.dropMult : 1.0;
+    const dropChance = z.dropChance * (1 + (player ? player.dropBonus : 0)) * dropMult;
     if (Math.random() < dropChance) {
         spawnPickup(z.x, z.y);
     }
 }
 
-export function damagePlayer(amount) {
+export function damagePlayer(amount, { grantInvuln = true, isHazard = false } = {}) {
     const player = game.player;
-    if (!player || player.invulnTimer > 0 || game.gameState !== STATE_PLAYING) return;
+    if (!player || game.gameState !== STATE_PLAYING) return;
+    if (grantInvuln && player.invulnTimer > 0) return;
+    if (isHazard && player.dashActive > 0) return;
 
     let rem = amount;
     let hitShield = false;
@@ -287,18 +291,22 @@ export function damagePlayer(amount) {
         game.stats.tookDamageThisHorde = true;
     }
 
-    player.invulnTimer = 0.55;
-    player.hitFlash = 0.2;
+    if (grantInvuln) {
+        player.invulnTimer = 0.55;
+        player.hitFlash = 0.2;
+    } else {
+        player.hitFlash = Math.max(player.hitFlash, 0.12);
+    }
     const fullyBlocked = hitShield && rem <= 0;
     SoundFX.playerHurt(fullyBlocked);
-    addShake(3.6, 0.22);
-    spawnParticles(player.x, player.y, 8, fullyBlocked ? '#22d3ee' : '#ef4444', 2.6, 0.32, 7);
+    addShake(isHazard ? 1.4 : 3.6, isHazard ? 0.12 : 0.22);
+    spawnParticles(player.x, player.y, isHazard ? 4 : 8, fullyBlocked ? '#22d3ee' : (isHazard ? '#a3e635' : '#ef4444'), 2.6, 0.32, 7);
     spawnFloatingText(
         player.x,
         player.y,
-        fullyBlocked ? 'BLOQUEADO' : `-${Math.round(amount)}`,
-        fullyBlocked ? '#38bdf8' : '#f43f5e',
-        1.15
+        fullyBlocked ? 'BLOQUEADO' : (isHazard ? `-${Math.round(amount)} ÁCIDO` : `-${Math.round(amount)}`),
+        fullyBlocked ? '#38bdf8' : (isHazard ? '#a3e635' : '#f43f5e'),
+        isHazard ? 0.95 : 1.15
     );
 
     updateHUD(true);
@@ -332,6 +340,36 @@ export function updatePlayer(dt) {
         }
     }
 
+    // --- Hazards Ambientais (Óleo no Hard / Ácido no Expert; Dash ignora ambos) ---
+    let hazardSpeedMult = 1.0;
+    let inAcidHazard = null;
+    if (player.dashActive <= 0 && game.hazards && game.hazards.length > 0) {
+        for (const hz of game.hazards) {
+            if (Math.hypot(player.x - hz.x, player.y - hz.y) <= hz.r) {
+                if (hz.kind === 'oil') {
+                    hazardSpeedMult = Math.min(hazardSpeedMult, hz.slowMult || 0.68);
+                } else if (hz.kind === 'acid') {
+                    inAcidHazard = hz;
+                }
+            }
+        }
+    }
+    game.playerInOil = hazardSpeedMult < 1.0;
+
+    if (inAcidHazard) {
+        game.playerHazardTick += dt;
+        if (Math.random() < 0.25) {
+            spawnParticles(player.x, player.y, 1, '#a3e635', 1.2, 0.22, 3);
+        }
+        if (game.playerHazardTick >= 0.5) {
+            game.playerHazardTick = 0;
+            damagePlayer(inAcidHazard.tickDamage || 2, { grantInvuln: false, isHazard: true });
+            if (game.gameState !== STATE_PLAYING) return;
+        }
+    } else {
+        game.playerHazardTick = Math.min(game.playerHazardTick, 0.3);
+    }
+
     // --- Movimento do Jogador (Isométrico Alinhado à Tela) ---
     const adrSpeed = player.adrenalineTimer > 0 ? 1.35 : 1.0;
     const adrFire = player.adrenalineTimer > 0 ? 1.45 : 1.0;
@@ -361,7 +399,7 @@ export function updatePlayer(dt) {
         if (mLen > 0.01) {
             mx /= mLen;
             my /= mLen;
-            const spd = player.speed * adrSpeed;
+            const spd = player.speed * adrSpeed * hazardSpeedMult;
             player.x += mx * spd * dt;
             player.y += my * spd * dt;
             player.walkPhase += dt * (spd * 2.4);

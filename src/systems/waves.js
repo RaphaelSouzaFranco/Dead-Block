@@ -2,24 +2,93 @@
 // CONTROLE DE HORDAS, SPAWN DE ZUMBIS E IA DOS CHEFES
 // =====================================================================
 import { PLAY_MIN, PLAY_MAX } from '../core/config.js';
-import { game, spawnParticles, spawnFloatingText } from '../core/state.js';
+import { game, saveRecords, spawnParticles, spawnFloatingText } from '../core/state.js';
 import { SoundFX } from '../core/audio.js';
 import { ZOMBIE_PRESETS, BOSS_VARIANTS } from '../data/enemies.js';
 import { addShake } from '../core/iso.js';
 import { resolveObstacleCollisions } from '../world/city.js';
-import { showWaveBanner, updateHUD, openMajorUpgradeModal } from '../ui/hud.js';
+import { showWaveBanner, updateHUD, openMajorUpgradeModal, notifyNewlyUnlockedMaps } from '../ui/hud.js';
 import { spawnPickup, damageZombie, damagePlayer } from './combat.js';
 
+function pickSpawnSpot(pattern) {
+    const offset = (Math.random() - 0.5) * 4.2;
+
+    if (pattern === 'industrial') {
+        // 6 entradas: 4 avenidas principais + 2 docas laterais
+        const lane = Math.floor(Math.random() * 6);
+        if (lane === 0) return { sx: PLAY_MIN - 0.4, sy: 12 + offset };
+        if (lane === 1) return { sx: PLAY_MAX + 0.4, sy: 12 + offset };
+        if (lane === 2) return { sx: 12 + offset, sy: PLAY_MIN - 0.4 };
+        if (lane === 3) return { sx: 12 + offset, sy: PLAY_MAX + 0.4 };
+        if (lane === 4) return { sx: PLAY_MIN - 0.4, sy: Math.random() < 0.5 ? 6.5 : 17.5 };
+        return { sx: PLAY_MAX + 0.4, sy: Math.random() < 0.5 ? 6.5 : 17.5 };
+    }
+
+    if (pattern === 'siege') {
+        // 8 entradas: 4 avenidas + 4 cantos (cerco total)
+        const lane = Math.floor(Math.random() * 8);
+        if (lane === 0) return { sx: PLAY_MIN - 0.4, sy: 12 + offset };
+        if (lane === 1) return { sx: PLAY_MAX + 0.4, sy: 12 + offset };
+        if (lane === 2) return { sx: 12 + offset, sy: PLAY_MIN - 0.4 };
+        if (lane === 3) return { sx: 12 + offset, sy: PLAY_MAX + 0.4 };
+        if (lane === 4) return { sx: PLAY_MIN + 0.2, sy: PLAY_MIN + 0.2 };
+        if (lane === 5) return { sx: PLAY_MAX - 0.2, sy: PLAY_MIN + 0.2 };
+        if (lane === 6) return { sx: PLAY_MIN + 0.2, sy: PLAY_MAX - 0.2 };
+        return { sx: PLAY_MAX - 0.2, sy: PLAY_MAX - 0.2 };
+    }
+
+    // Padrão original: 4 entradas de avenida nas extremidades do quarteirão
+    const lane = Math.floor(Math.random() * 4);
+    if (lane === 0) return { sx: PLAY_MIN - 0.4, sy: 12 + offset };
+    if (lane === 1) return { sx: PLAY_MAX + 0.4, sy: 12 + offset };
+    if (lane === 2) return { sx: 12 + offset, sy: PLAY_MIN - 0.4 };
+    return { sx: 12 + offset, sy: PLAY_MAX + 0.4 };
+}
+
+function spawnEscortRunners(cx, cy, count) {
+    const es = game.currentMap.enemyStats;
+    for (let r = 0; r < count; r++) {
+        const ang = (r * Math.PI * 2) / Math.max(1, count) + Math.random() * 0.6;
+        game.zombies.push({
+            type: 'runner',
+            isBoss: false,
+            x: Math.max(PLAY_MIN, Math.min(PLAY_MAX, cx + Math.cos(ang) * 1.15)),
+            y: Math.max(PLAY_MIN, Math.min(PLAY_MAX, cy + Math.sin(ang) * 1.15)),
+            vx: 0, vy: 0,
+            hp: Math.round(30 * (1 + (game.horde - 1) * 0.2) * es.hpMult),
+            maxHp: Math.round(30 * (1 + (game.horde - 1) * 0.2) * es.hpMult),
+            speed: 3.1 * es.speedMult,
+            dmg: Math.round(10 * (1 + (game.horde - 1) * 0.08) * es.dmgMult),
+            radius: 0.29,
+            score: 35,
+            dropChance: 0.25,
+            walkPhase: Math.random() * 10,
+            facingLeft: false,
+            hitFlash: 0, burnTimer: 0, burnTick: 0, chillTimer: 0, attackCooldown: 0.5
+        });
+        game.hordeTotalZombies++;
+        game.hordeSpawned++;
+    }
+}
+
 export function startHorde(num) {
+    const map = game.currentMap;
     game.horde = num;
     const isBossHorde = (num % 5 === 0);
-    game.hordeTotalZombies = Math.round(9 + num * 4.5 + Math.pow(num, 1.25));
+    const baseTotal = 9 + num * 4.5 + Math.pow(num, 1.25);
+    game.hordeTotalZombies = Math.round(baseTotal * map.volumetry.totalMult);
     game.hordeSpawned = 0;
     game.hordeKilled = 0;
     game.bossSpawnedThisHorde = false;
     game.spawnTimer = 0.6;
     game.hordeClearDelay = 0;
     game.stats.tookDamageThisHorde = false;
+
+    // Salva progresso de horda e verifica desbloqueio progressivo de novos mapas (Horda 5)
+    const newlyUnlockedMaps = saveRecords();
+    if (newlyUnlockedMaps.length > 0) {
+        notifyNewlyUnlockedMaps(newlyUnlockedMaps);
+    }
 
     if (isBossHorde) {
         const variant = BOSS_VARIANTS[(Math.floor(num / 5) - 1) % BOSS_VARIANTS.length];
@@ -33,29 +102,24 @@ export function startHorde(num) {
 }
 
 export function spawnZombie() {
-    // Escolhe uma das 4 entradas de avenida nas extremidades do quarteirão
-    const lane = Math.floor(Math.random() * 4);
-    let sx = 12, sy = 12;
-    const offset = (Math.random() - 0.5) * 4.2;
-    if (lane === 0) { sx = PLAY_MIN - 0.4; sy = 12 + offset; }
-    else if (lane === 1) { sx = PLAY_MAX + 0.4; sy = 12 + offset; }
-    else if (lane === 2) { sx = 12 + offset; sy = PLAY_MIN - 0.4; }
-    else { sx = 12 + offset; sy = PLAY_MAX + 0.4; }
+    const map = game.currentMap;
+    const es = map.enemyStats;
+    const { sx, sy } = pickSpawnSpot(map.volumetry.spawnPattern);
 
-    // Distribuição de tipos conforme a horda avança
+    // Distribuição de tipos conforme a horda e dificuldade do mapa
     const roll = Math.random();
     let type = 'walker';
-    if (game.horde >= 4 && roll < Math.min(0.22, 0.08 + game.horde * 0.015)) {
+    if (game.horde >= es.bruteHorde && roll < Math.min(0.28, 0.08 + game.horde * 0.015 + es.specialBoost * 0.45)) {
         type = 'brute';
-    } else if (game.horde >= 3 && roll < Math.min(0.42, 0.2 + game.horde * 0.02)) {
+    } else if (game.horde >= es.toxicHorde && roll < Math.min(0.48, 0.2 + game.horde * 0.02 + es.specialBoost * 0.75)) {
         type = 'toxic';
-    } else if (game.horde >= 2 && roll < Math.min(0.68, 0.35 + game.horde * 0.03)) {
+    } else if (game.horde >= es.runnerHorde && roll < Math.min(0.75, 0.35 + game.horde * 0.03 + es.specialBoost)) {
         type = 'runner';
     }
 
-    const hpScale = 1 + (game.horde - 1) * 0.22;
-    const spdScale = 1 + Math.min(0.55, (game.horde - 1) * 0.035);
-    const dmgScale = 1 + (game.horde - 1) * 0.08;
+    const hpScale = (1 + (game.horde - 1) * 0.22) * es.hpMult;
+    const spdScale = (1 + Math.min(0.55, (game.horde - 1) * 0.035)) * es.speedMult;
+    const dmgScale = (1 + (game.horde - 1) * 0.08) * es.dmgMult;
 
     const p = ZOMBIE_PRESETS[type];
 
@@ -86,6 +150,7 @@ export function spawnZombie() {
 }
 
 export function spawnBoss() {
+    const map = game.currentMap;
     const tier = Math.max(1, Math.floor(game.horde / 5));
     const variant = BOSS_VARIANTS[(tier - 1) % BOSS_VARIANTS.length];
     const player = game.player;
@@ -100,9 +165,9 @@ export function spawnBoss() {
     lanes.sort((a, b) => Math.hypot(b.x - player.x, b.y - player.y) - Math.hypot(a.x - player.x, a.y - player.y));
     const spot = lanes[0];
 
-    const maxHp = Math.round(520 * Math.pow(1.48, tier - 1) + game.horde * 24);
-    const speed = 1.55 + Math.min(0.55, (tier - 1) * 0.12);
-    const dmg = Math.round(22 + tier * 5);
+    const maxHp = Math.round((520 * Math.pow(1.48, tier - 1) + game.horde * 24) * map.boss.hpMult);
+    const speed = (1.55 + Math.min(0.55, (tier - 1) * 0.12)) * map.enemyStats.speedMult;
+    const dmg = Math.round((22 + tier * 5) * map.enemyStats.dmgMult);
 
     game.zombies.push({
         type: variant.type,
@@ -144,6 +209,11 @@ export function spawnBoss() {
     game.hordeSpawned++;
     game.shockwaves.push({ x: spot.x, y: spot.y, r: 0.2, maxR: 2.6, color: variant.color, life: 0.4, maxLife: 0.4 });
     spawnParticles(spot.x, spot.y, 20, variant.color, 3.6, 0.5, 6);
+
+    // Escolta inicial do Chefe em modos Hard / Expert
+    if (map.boss.entranceEscort > 0) {
+        spawnEscortRunners(spot.x, spot.y, map.boss.entranceEscort);
+    }
 }
 
 export function fireBossBullet(bx, by, angle, speed, dmg, color) {
@@ -171,19 +241,22 @@ export function updateHordeSpawning(dt) {
         }
     }
 
-    // --- Spawn de Zumbis e Chefe da Horda ---
+    // --- Spawn de Zumbis e Chefe da Horda (com Volumetria por Mapa) ---
     if (game.hordeSpawned < game.hordeTotalZombies) {
         game.spawnTimer -= dt;
-        const maxAlive = Math.min(48, 12 + game.horde * 3);
+        const v = game.currentMap.volumetry;
+        const maxAlive = Math.min(v.maxAliveCap, v.maxAliveBase + game.horde * v.maxAlivePerHorde);
         if (game.spawnTimer <= 0 && game.zombies.length < maxAlive) {
             // A cada 5 hordas, o Chefe entra logo no início da onda!
             if (game.horde % 5 === 0 && !game.bossSpawnedThisHorde) {
                 spawnBoss();
                 game.spawnTimer = 1.25;
             } else {
-                const batch = Math.min(game.hordeTotalZombies - game.hordeSpawned, game.horde >= 4 ? 2 : 1);
+                const targetBatch = game.horde >= v.batchLateHorde ? v.batchLate : v.batchEarly;
+                const room = Math.max(1, maxAlive - game.zombies.length);
+                const batch = Math.min(game.hordeTotalZombies - game.hordeSpawned, targetBatch, room);
                 for (let b = 0; b < batch; b++) spawnZombie();
-                game.spawnTimer = Math.max(0.28, 1.15 - game.horde * 0.075);
+                game.spawnTimer = Math.max(v.minSpawnDelay, (1.15 - game.horde * 0.075) / v.spawnRateMult);
             }
         }
     } else if (game.zombies.length === 0) {
@@ -268,29 +341,9 @@ export function updateEnemiesAndTelegraphs(dt) {
                 spawnParticles(z.x, z.y, 18, z.bossColor, 3.8, 0.45, 7);
                 spawnFloatingText(z.x, z.y, 'MODO FÚRIA!', z.bossColor, 1.3);
 
-                // Invoca 2 corredores de reforço
-                for (let r = 0; r < 2; r++) {
-                    const ang = Math.random() * Math.PI * 2;
-                    zombies.push({
-                        type: 'runner',
-                        isBoss: false,
-                        x: Math.max(PLAY_MIN, Math.min(PLAY_MAX, z.x + Math.cos(ang) * 1.1)),
-                        y: Math.max(PLAY_MIN, Math.min(PLAY_MAX, z.y + Math.sin(ang) * 1.1)),
-                        vx: 0, vy: 0,
-                        hp: Math.round(30 * (1 + (game.horde - 1) * 0.2)),
-                        maxHp: Math.round(30 * (1 + (game.horde - 1) * 0.2)),
-                        speed: 3.1,
-                        dmg: Math.round(10 * (1 + (game.horde - 1) * 0.08)),
-                        radius: 0.29,
-                        score: 35,
-                        dropChance: 0.25,
-                        walkPhase: Math.random() * 10,
-                        facingLeft: false,
-                        hitFlash: 0, burnTimer: 0, burnTick: 0, chillTimer: 0, attackCooldown: 0.5
-                    });
-                    game.hordeTotalZombies++;
-                    game.hordeSpawned++;
-                }
+                // Invoca corredores de reforço no Modo Fúria (escalado por dificuldade)
+                const enrageCount = game.currentMap ? game.currentMap.boss.enrageEscort : 2;
+                spawnEscortRunners(z.x, z.y, enrageCount);
             }
 
             const curSpd = z.speed * slowMult;
@@ -414,13 +467,15 @@ export function updateEnemiesAndTelegraphs(dt) {
             continue;
         }
 
-        // Separação suave entre zumbis comuns
+        // Separação suave entre zumbis comuns (com pré-filtro AABB para 60 FPS em alta volumetria)
         let sepX = 0, sepY = 0;
         for (let j = 0; j < zombies.length; j++) {
             if (i === j) continue;
             const o = zombies[j];
             const ox = z.x - o.x;
+            if (ox > 1.15 || ox < -1.15) continue;
             const oy = z.y - o.y;
+            if (oy > 1.15 || oy < -1.15) continue;
             const odSq = ox * ox + oy * oy;
             const minSep = z.radius + o.radius + 0.12;
             if (odSq > 0.0001 && odSq < minSep * minSep) {

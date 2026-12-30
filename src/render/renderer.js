@@ -1,5 +1,5 @@
 // =====================================================================
-// RENDERIZAÇÃO ISOMÉTRICA PIXEL ART (ORDENAÇÃO 2.5D E EFEITOS)
+// RENDERIZAÇÃO ISOMÉTRICA PIXEL ART (ORDENAÇÃO 2.5D, PROPS E HAZARDS)
 // =====================================================================
 import { TILE_W, TILE_H, MAP_SIZE, STATE_PLAYING } from '../core/config.js';
 import { game } from '../core/state.js';
@@ -71,7 +71,6 @@ function drawObstacle(o) {
 
     if (o.kind === 'building') {
         const { p00, p10, p11, p01 } = drawIsoBox(o.x, o.y, o.w, o.d, o.h, o.pal.roof, o.pal.left, o.pal.right);
-        // Borda sutil no topo do prédio
         ctx.strokeStyle = 'rgba(255,255,255,0.12)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -82,7 +81,6 @@ function drawObstacle(o) {
         ctx.closePath();
         ctx.stroke();
 
-        // Grade de janelas pixel art (escuras e iluminadas)
         const rows = Math.floor((o.h - 4) / 6);
         for (let r = 0; r < rows; r++) {
             const fy = 4 + r * 6;
@@ -111,16 +109,13 @@ function drawObstacle(o) {
             van:    { top: '#94a3b8', left: '#475569', right: '#334155', cab: '#cbd5e1' }
         };
         const st = styles[o.style] || styles.sedan;
-        // Carroceria
         drawIsoBox(o.x, o.y, o.w, o.d, Math.floor(o.h * 0.6), st.top, st.left, st.right);
-        // Cabine superior
         const cw = o.w * 0.62;
         const cd = o.d * 0.62;
         const cx = o.x + (o.w - cw) * 0.5;
         const cy = o.y + (o.d - cd) * 0.5;
         const cab = drawIsoBox(cx, cy, cw, cd, o.h, st.cab, '#1e3a5f', '#0f172a');
 
-        // Sirene piscando na viatura policial!
         if (o.style === 'police') {
             const midX = (cab.p00.x + cab.p11.x) * 0.5;
             const midY = (cab.p00.y + cab.p11.y) * 0.5 - o.h - 2;
@@ -132,6 +127,51 @@ function drawObstacle(o) {
             ctx.arc(midX, midY, 12, 0, Math.PI * 2);
             ctx.fill();
         }
+    } else if (o.kind === 'container') {
+        const styles = {
+            red:   { top: '#b91c1c', left: '#7f1d1d', right: '#450a0a', stripe: '#f87171' },
+            blue:  { top: '#1d4ed8', left: '#1e3a8a', right: '#172554', stripe: '#60a5fa' },
+            steel: { top: '#64748b', left: '#475569', right: '#334155', stripe: '#cbd5e1' }
+        };
+        const st = styles[o.style] || styles.steel;
+        const box = drawIsoBox(o.x, o.y, o.w, o.d, o.h, st.top, st.left, st.right);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1;
+        for (let r = 1; r <= 3; r++) {
+            const t = r / 4;
+            const lx = box.p01.x + (box.p11.x - box.p01.x) * t;
+            const ly = box.p01.y + (box.p11.y - box.p01.y) * t;
+            ctx.beginPath();
+            ctx.moveTo(lx, ly - 1);
+            ctx.lineTo(lx, ly - o.h + 1);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = st.stripe;
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath();
+        ctx.moveTo(box.p00.x, box.p00.y - o.h);
+        ctx.lineTo(box.p10.x, box.p10.y - o.h);
+        ctx.lineTo(box.p11.x, box.p11.y - o.h);
+        ctx.lineTo(box.p01.x, box.p01.y - o.h);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    } else if (o.kind === 'tank') {
+        const box = drawIsoBox(o.x, o.y, o.w, o.d, o.h, '#cbd5e1', '#64748b', '#475569');
+        const midX = (box.p00.x + box.p11.x) * 0.5;
+        const midY = (box.p00.y + box.p11.y) * 0.5 - o.h;
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(Math.round(midX - 5), Math.round(midY + 4), 10, 2);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(Math.round(midX - 2), Math.round(midY - 2), 4, 3);
+    } else if (o.kind === 'pod') {
+        const box = drawIsoBox(o.x, o.y, o.w, o.d, o.h, '#e2e8f0', '#64748b', '#475569');
+        const midX = (box.p00.x + box.p11.x) * 0.5;
+        const midY = (box.p00.y + box.p11.y) * 0.5 - o.h;
+        // Sinalização médica / quarentena no topo do módulo
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(Math.round(midX - 4), Math.round(midY - 1), 8, 2);
+        ctx.fillRect(Math.round(midX - 1), Math.round(midY - 4), 2, 8);
     } else if (o.kind === 'barricade') {
         drawIsoBox(o.x, o.y, o.w, o.d, o.h, '#94a3b8', '#64748b', '#475569');
     } else if (o.kind === 'dumpster') {
@@ -142,12 +182,10 @@ function drawObstacle(o) {
             const fx = (b.p00.x + b.p11.x) * 0.5;
             const fy = (b.p00.y + b.p11.y) * 0.5 - o.h;
             const flick = Math.sin(timeElapsed * 18 + o.x * 5) * 1.5;
-            // Halo luminoso quente
             ctx.fillStyle = 'rgba(249, 115, 22, 0.16)';
             ctx.beginPath();
             ctx.ellipse(fx, fy + 4, 18 + flick, 10 + flick * 0.5, 0, 0, Math.PI * 2);
             ctx.fill();
-            // Chamas pixeladas
             ctx.fillStyle = '#ea580c';
             ctx.fillRect(Math.round(fx - 3), Math.round(fy - 5 - flick * 0.5), 6, 6);
             ctx.fillStyle = '#facc15';
@@ -159,19 +197,100 @@ function drawObstacle(o) {
         const pos = worldToScreen(o.x + 0.15, o.y + 0.15, camX, camY);
         const sx = Math.round(pos.x);
         const sy = Math.round(pos.y);
-        // Sombra + poste metálico
         ctx.fillStyle = '#334155';
         ctx.fillRect(sx - 1, sy - o.h, 2, o.h);
         ctx.fillStyle = '#64748b';
         ctx.fillRect(sx - 1, sy - o.h, 5, 2);
-        // Lâmpada acesa
         ctx.fillStyle = '#fef08a';
         ctx.fillRect(sx + 2, sy - o.h + 2, 3, 2);
-        // Cone de luz no asfalto
         ctx.fillStyle = 'rgba(254, 240, 138, 0.08)';
         ctx.beginPath();
         ctx.ellipse(sx + 2, sy + 2, 26, 13, 0, 0, Math.PI * 2);
         ctx.fill();
+    } else if (o.kind === 'floodlight') {
+        const pos = worldToScreen(o.x + 0.16, o.y + 0.16, camX, camY);
+        const sx = Math.round(pos.x);
+        const sy = Math.round(pos.y);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(sx - 1, sy - o.h, 2, o.h);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(sx - 4, sy - o.h, 8, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(sx - 3, sy - o.h + 2, 2, 2);
+        ctx.fillRect(sx + 1, sy - o.h + 2, 2, 2);
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.10)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, 30, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (o.kind === 'beacon') {
+        const pos = worldToScreen(o.x + 0.16, o.y + 0.16, camX, camY);
+        const sx = Math.round(pos.x);
+        const sy = Math.round(pos.y);
+        const pulse = 0.5 + 0.5 * Math.sin(timeElapsed * 7 + o.x);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(sx - 1, sy - o.h, 2, o.h);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(sx - 2, sy - o.h + 4, 4, 2);
+        ctx.fillStyle = pulse > 0.45 ? '#ef4444' : '#7f1d1d';
+        ctx.fillRect(sx - 2, sy - o.h - 1, 4, 3);
+        ctx.fillStyle = `rgba(239, 68, 68, ${(0.06 + pulse * 0.12).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, 26, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+function drawHazards() {
+    const { ctx, camX, camY, hazards, timeElapsed } = game;
+    if (!hazards || hazards.length === 0) return;
+
+    for (const hz of hazards) {
+        const pos = worldToScreen(hz.x, hz.y, camX, camY);
+        const rx = hz.r * (TILE_W * 0.5);
+        const ry = hz.r * (TILE_H * 0.5);
+
+        if (hz.kind === 'oil') {
+            ctx.fillStyle = 'rgba(12, 10, 18, 0.72)';
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Reflexo oleoso sutil
+            const shift = Math.sin(timeElapsed * 2.5 + hz.x) * 2;
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+            ctx.beginPath();
+            ctx.ellipse(pos.x - rx * 0.25 + shift, pos.y - ry * 0.15, rx * 0.35, ry * 0.25, 0, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (hz.kind === 'acid') {
+            const pulse = 0.75 + 0.25 * Math.sin(timeElapsed * 5.5 + hz.x * 2);
+            ctx.fillStyle = `rgba(34, 197, 94, ${(0.22 + pulse * 0.14).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(163, 230, 53, 0.24)';
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = `rgba(163, 230, 53, ${(0.45 + pulse * 0.35).toFixed(3)})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Bolhas radioativas
+            const bx = pos.x + Math.cos(timeElapsed * 3 + hz.y) * (rx * 0.4);
+            const by = pos.y + Math.sin(timeElapsed * 4 + hz.x) * (ry * 0.35);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(Math.round(bx), Math.round(by), 2, 2);
+        }
     }
 }
 
@@ -180,8 +299,9 @@ export function render() {
         ctx, viewW, viewH, camX, camY, shakeTime, shakeMag, timeElapsed,
         mapGrid, tileNoise, decals, shockwaves, bossTelegraphs,
         obstacles, pickups, zombies, player, bullets, enemyBullets,
-        particles, floatingTexts, gameState
+        particles, floatingTexts, gameState, currentMap
     } = game;
+    const theme = currentMap.theme;
 
     ctx.save();
 
@@ -192,11 +312,11 @@ export function render() {
         ctx.translate(Math.round(shakeX), Math.round(shakeY));
     }
 
-    // Fundo noturno urbano
-    ctx.fillStyle = '#090c12';
+    // Fundo temático do mapa
+    ctx.fillStyle = theme.bg;
     ctx.fillRect(-10, -10, viewW + 20, viewH + 20);
 
-    // 1. CHÃO ISOMÉTRICO (Ruas, Calçadas, Faixas de Pedestre)
+    // 1. CHÃO ISOMÉTRICO (Ruas, Calçadas, Faixas / Sinalização)
     for (let y = 0; y < MAP_SIZE; y++) {
         for (let x = 0; x < MAP_SIZE; x++) {
             const p = worldToScreen(x, y, camX, camY);
@@ -205,24 +325,36 @@ export function render() {
             const t = mapGrid[y][x];
             const n = tileNoise[y][x];
             if (t === 0 || t === 2) {
-                const col = n > 0.65 ? '#2d3545' : (n < 0.25 ? '#242b38' : '#28303f');
-                drawIsoTile(x, y, col, 'rgba(15,23,42,0.22)');
+                const col = n > 0.65 ? theme.asphaltHigh : (n < 0.25 ? theme.asphaltLow : theme.asphaltMid);
+                drawIsoTile(x, y, col, theme.asphaltStroke);
 
-                // Linhas amarelas tracejadas no centro das avenidas
-                if (t === 0 && ((x === 11 && (y < 9 || y > 14) && y % 2 === 0) || (y === 11 && (x < 9 || x > 14) && x % 2 === 0))) {
-                    ctx.fillStyle = '#ca8a04';
-                    ctx.fillRect(Math.round(p.x - 1), Math.round(p.y + TILE_H * 0.5 - 1), 3, 2);
-                }
-                // Faixas brancas de pedestre
-                if (t === 2 && ((x + y) % 2 === 0)) {
-                    ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
-                    ctx.fillRect(Math.round(p.x - 4), Math.round(p.y + TILE_H * 0.5 - 1), 8, 2);
+                if (theme.roadMarking === 'urban') {
+                    // Linhas amarelas tracejadas no centro das avenidas
+                    if (t === 0 && ((x === 11 && (y < 9 || y > 14) && y % 2 === 0) || (y === 11 && (x < 9 || x > 14) && x % 2 === 0))) {
+                        ctx.fillStyle = '#ca8a04';
+                        ctx.fillRect(Math.round(p.x - 1), Math.round(p.y + TILE_H * 0.5 - 1), 3, 2);
+                    }
+                    // Faixas brancas de pedestre
+                    if (t === 2 && ((x + y) % 2 === 0)) {
+                        ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
+                        ctx.fillRect(Math.round(p.x - 4), Math.round(p.y + TILE_H * 0.5 - 1), 8, 2);
+                    }
+                } else if (theme.roadMarking === 'industrial') {
+                    if (t === 2 && ((x + y) % 2 === 0)) {
+                        ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+                        ctx.fillRect(Math.round(p.x - 4), Math.round(p.y + TILE_H * 0.5 - 1), 8, 2);
+                    }
+                } else if (theme.roadMarking === 'quarantine') {
+                    if (t === 2) {
+                        ctx.fillStyle = ((x + y) % 2 === 0) ? 'rgba(250, 204, 21, 0.42)' : 'rgba(239, 68, 68, 0.30)';
+                        ctx.fillRect(Math.round(p.x - 4), Math.round(p.y + TILE_H * 0.5 - 1), 8, 2);
+                    }
                 }
             } else if (t === 1) {
-                const col = ((x + y) % 2 === 0) ? '#4b5568' : '#434d5f';
-                drawIsoTile(x, y, col, 'rgba(15,23,42,0.52)');
+                const col = ((x + y) % 2 === 0) ? theme.sidewalkA : theme.sidewalkB;
+                drawIsoTile(x, y, col, theme.sidewalkStroke);
             } else {
-                drawIsoTile(x, y, '#141821', null);
+                drawIsoTile(x, y, theme.borderTile, null);
             }
         }
     }
@@ -235,6 +367,9 @@ export function render() {
         ctx.ellipse(pos.x, pos.y, d.r, d.r * 0.5, 0, 0, Math.PI * 2);
         ctx.fill();
     }
+
+    // 2.5 HAZARDS AMBIENTAIS (Óleo Químico no Hard / Vazamento Ácido no Expert)
+    drawHazards();
 
     // 3. ONDAS DE CHOQUE NO CHÃO
     for (const sw of shockwaves) {
@@ -343,10 +478,8 @@ export function render() {
             const bob = Math.sin(pk.bobPhase) * 2.5;
             const pulse = 6 + Math.sin(pk.bobPhase * 1.4) * 1.5;
 
-            // Pisca quando perto de desaparecer
             if (pk.life < 4 && Math.floor(pk.life * 10) % 2 === 0) continue;
 
-            // Anel luminoso no chão indicando coleta por cima
             ctx.strokeStyle = pk.def.color;
             ctx.fillStyle = pk.def.color;
             ctx.globalAlpha = 0.22;
@@ -368,7 +501,6 @@ export function render() {
             const sx = Math.round(pos.x);
             const sy = Math.round(pos.y);
 
-            // Aura pulsante no chão para Chefes
             if (z.isBoss) {
                 const pulse = Math.sin(timeElapsed * (z.enraged ? 14 : 6)) * 2;
                 ctx.strokeStyle = z.bossColor;
@@ -383,7 +515,6 @@ export function render() {
                 ctx.globalAlpha = 1;
             }
 
-            // Sombra
             ctx.fillStyle = 'rgba(0,0,0,0.45)';
             ctx.beginPath();
             ctx.ellipse(sx, sy, z.isBoss ? 11 : (z.type === 'brute' ? 8 : 5), z.isBoss ? 5 : 2.5, 0, 0, Math.PI * 2);
@@ -400,13 +531,11 @@ export function render() {
             ctx.drawImage(spr, -Math.floor(spr.width / 2), -spr.height + 1);
             ctx.restore();
 
-            // Tinta azulada se congelado (Munição Criogênica)
             if (z.chillTimer > 0) {
                 ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
                 ctx.fillRect(sx - 4, sy - spr.height + 2, 8, spr.height - 3);
             }
 
-            // Barra de vida acima do zumbi se ferido
             if (z.hp < z.maxHp) {
                 const bw = z.isBoss ? 22 : (z.type === 'brute' ? 16 : 10);
                 const pct = Math.max(0, z.hp / z.maxHp);
@@ -421,7 +550,6 @@ export function render() {
             const sx = Math.round(pos.x);
             const sy = Math.round(pos.y);
 
-            // Aura de Escudo Temporário (cúpula ciano brilhante)
             if (p.shield > 0) {
                 ctx.strokeStyle = '#38bdf8';
                 ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
@@ -432,7 +560,6 @@ export function render() {
                 ctx.stroke();
             }
 
-            // Aura de Adrenalina
             if (p.adrenalineTimer > 0) {
                 ctx.strokeStyle = '#facc15';
                 ctx.lineWidth = 1;
@@ -441,13 +568,19 @@ export function render() {
                 ctx.stroke();
             }
 
-            // Sombra
+            if (game.playerInOil) {
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(sx, sy, 7, 3.5, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
             ctx.fillStyle = 'rgba(0,0,0,0.48)';
             ctx.beginPath();
             ctx.ellipse(sx, sy, 5, 2.5, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Sprite do jogador
             const frame = Math.floor(p.walkPhase) % 2;
             const blinkInvuln = p.invulnTimer > 0 && Math.floor(timeElapsed * 22) % 2 === 0;
             const spr = (p.hitFlash > 0 ? Sprites.playerWhite : Sprites.player)[frame];
@@ -459,7 +592,6 @@ export function render() {
             ctx.drawImage(spr, -Math.floor(spr.width / 2), -spr.height + 1);
             ctx.restore();
 
-            // Arma pixel art apontada para a mira
             const aimPos = worldToScreen(p.x + Math.cos(p.aimAngle) * 0.55, p.y + Math.sin(p.aimAngle) * 0.55, camX, camY);
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 3;
@@ -474,7 +606,6 @@ export function render() {
             ctx.lineTo(aimPos.x, aimPos.y - 7);
             ctx.stroke();
 
-            // Clarão do disparo (muzzle flash)
             if (p.muzzleFlash > 0) {
                 ctx.fillStyle = p.fireAmmo > 0 ? '#fb923c' : '#fef08a';
                 ctx.fillRect(Math.round(aimPos.x - 2), Math.round(aimPos.y - 9), 4, 4);
@@ -568,7 +699,7 @@ export function render() {
     // 10. VINHETA NOTURNA SUTIL E FLASH DE DANO
     const vig = ctx.createRadialGradient(viewW * 0.5, viewH * 0.5, viewH * 0.32, viewW * 0.5, viewH * 0.5, viewW * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(5, 8, 16, 0.52)');
+    vig.addColorStop(1, theme.vignette);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, viewW, viewH);
 

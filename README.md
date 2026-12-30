@@ -126,9 +126,10 @@ Dead-Block/
     ├── assets/
     │   └── sprites.js          # Sprites pixel art procedurais e ícones SVG dos Majors
     ├── data/
+    │   ├── maps.js             # 3 mapas/dificuldades, volumetria de horda, hazards e desbloqueio
     │   ├── upgrades.js         # Definições de MINOR_TYPES, MAJOR_UPGRADES e bônus
     │   ├── enemies.js          # ZOMBIE_PRESETS e BOSS_VARIANTS
-    │   └── achievements.js     # 12 conquistas persistentes e avaliação de progresso
+    │   └── achievements.js     # 16 conquistas persistentes e avaliação de progresso
     ├── world/
     │   └── city.js             # Geração da arena urbana, obstáculos e colisões
     ├── systems/
@@ -148,6 +149,7 @@ Dead-Block/
 - [x] Migrar Tailwind CDN para build local com Vite/Tailwind CSS para máxima performance offline.
 - [x] Trilha sonora *chiptune* procedural com controle separado de música e efeitos.
 - [x] Tabela de conquistas e estatísticas detalhadas ao fim da partida.
+- [x] Seletor de 3 mapas e dificuldades (Normal, Hard e Expert) com volumetria de horda, hazards ambientais, variações musicais e desbloqueio progressivo na Horda 5.
 
 ### Performance & Engenharia
 - [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.

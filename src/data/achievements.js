@@ -127,6 +127,46 @@ export const ACHIEVEMENTS = [
         desc: 'Alcance 15.000 pontos em uma única partida.',
         check: ({ score }) => score >= 15000,
         progress: ({ score }) => ({ cur: Math.min(15000, score), max: 15000 })
+    },
+    {
+        id: 'hard_horde_5',
+        name: 'Sobrevivente Industrial',
+        icon: '🏭',
+        rarity: 'raro',
+        rarityLabel: 'RARO',
+        desc: 'Alcance a Horda 5 no Pátio Industrial (Hard).',
+        check: ({ mapId, horde }) => mapId === 'industrial_dock' && horde >= 5,
+        progress: ({ mapId, horde }) => ({ cur: mapId === 'industrial_dock' ? Math.min(5, horde) : 0, max: 5 })
+    },
+    {
+        id: 'hard_horde_10',
+        name: 'Mestre da Doca',
+        icon: '⚙️',
+        rarity: 'epico',
+        rarityLabel: 'ÉPICO',
+        desc: 'Alcance a Horda 10 no Pátio Industrial (Hard).',
+        check: ({ mapId, horde }) => mapId === 'industrial_dock' && horde >= 10,
+        progress: ({ mapId, horde }) => ({ cur: mapId === 'industrial_dock' ? Math.min(10, horde) : 0, max: 10 })
+    },
+    {
+        id: 'expert_horde_5',
+        name: 'Sobrevivente do Epicentro',
+        icon: '☢️',
+        rarity: 'epico',
+        rarityLabel: 'ÉPICO',
+        desc: 'Alcance a Horda 5 na Zona de Quarentena (Expert).',
+        check: ({ mapId, horde }) => mapId === 'quarantine_zone' && horde >= 5,
+        progress: ({ mapId, horde }) => ({ cur: mapId === 'quarantine_zone' ? Math.min(5, horde) : 0, max: 5 })
+    },
+    {
+        id: 'crowd_crusher_250',
+        name: 'Aniquilador de Multidões',
+        icon: '⚔️',
+        rarity: 'epico',
+        rarityLabel: 'ÉPICO',
+        desc: 'Abata 250 zumbis em uma única partida.',
+        check: ({ totalKills }) => totalKills >= 250,
+        progress: ({ totalKills }) => ({ cur: Math.min(250, totalKills), max: 250 })
     }
 ];
 

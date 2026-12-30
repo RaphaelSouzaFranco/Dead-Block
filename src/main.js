@@ -3,6 +3,7 @@
 // =====================================================================
 import { STATE_TITLE, STATE_PLAYING, STATE_UPGRADE, STATE_PAUSED } from './core/config.js';
 import { game, resetGameState, clearGameState } from './core/state.js';
+import { getMapById, isMapUnlocked } from './data/maps.js';
 import { SoundFX } from './core/audio.js';
 import { MusicEngine } from './core/music.js';
 import { initCanvas, resizeCanvas, updateShake, updateCamera } from './core/iso.js';
@@ -24,7 +25,9 @@ import {
 import { render } from './render/renderer.js';
 import {
     setOnNextHorde,
+    setOnSelectMap,
     initHighScoreBanner,
+    renderMapSelector,
     updateWaveBanner,
     updateHUD,
     selectMajorUpgrade,
@@ -43,7 +46,16 @@ let audioUnlocked = false;
 function syncMusic() {
     if (!audioUnlocked) return;
     const activeBoss = game.zombies.find(z => z.isBoss) || null;
-    MusicEngine.syncFromGameState(game.gameState, game.horde, activeBoss);
+    const musicProfile = game.currentMap ? game.currentMap.music : null;
+    MusicEngine.syncFromGameState(game.gameState, game.horde, activeBoss, musicProfile);
+}
+
+function handleSelectMap(mapId) {
+    const mapDef = getMapById(mapId);
+    if (!isMapUnlocked(mapDef, game.mapRecords, game.bestHorde)) return;
+    buildUrbanCity(mapDef.id);
+    renderMapSelector();
+    syncMusic();
 }
 
 function unlockAudio() {
@@ -55,6 +67,7 @@ function unlockAudio() {
 }
 
 function resetGame() {
+    buildUrbanCity(game.selectedMapId);
     resetGameState();
 
     // Dá um pequeno incentivo inicial no mapa para o jogador já testar a coleta!
@@ -243,8 +256,9 @@ function initApp() {
     const canvas = document.getElementById('gameCanvas');
     initCanvas(canvas);
     setOnNextHorde(startHorde);
+    setOnSelectMap(handleSelectMap);
 
-    buildUrbanCity();
+    buildUrbanCity(game.selectedMapId);
     resizeCanvas();
 
     setupInputs({

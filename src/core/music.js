@@ -141,6 +141,7 @@ export const MusicEngine = (() => {
     let desiredMode = 'off';
     let isMuffled = false;
     let currentHorde = 1;
+    let mapProfile = { transpose: 0, bpmOffset: 0, bassWave: 'triangle' };
 
     let currentBpm = 126;
     let targetBpm = 126;
@@ -152,10 +153,11 @@ export const MusicEngine = (() => {
 
     function computeTargetBpm(mode, horde) {
         if (mode === 'title') return PATTERNS.title.baseBpm;
-        if (mode === 'boss') return PATTERNS.boss.baseBpm + Math.min(8, Math.floor(horde / 5) * 2);
-        if (mode === 'boss_enraged') return PATTERNS.boss_enraged.baseBpm + Math.min(6, Math.floor(horde / 5) * 2);
-        // Combate acelera sutilmente conforme a horda avança (126 -> 142 BPM)
-        return PATTERNS.combat.baseBpm + Math.min(16, Math.max(0, horde - 1) * 1.5);
+        const offset = mapProfile.bpmOffset || 0;
+        if (mode === 'boss') return PATTERNS.boss.baseBpm + Math.min(8, Math.floor(horde / 5) * 2) + offset;
+        if (mode === 'boss_enraged') return PATTERNS.boss_enraged.baseBpm + Math.min(6, Math.floor(horde / 5) * 2) + offset;
+        // Combate acelera sutilmente conforme a horda avança (126 -> 142 BPM + offset do mapa)
+        return PATTERNS.combat.baseBpm + Math.min(16, Math.max(0, horde - 1) * 1.5) + offset;
     }
 
     // --- Sintetizadores de cada canal (todos conectados em musicInput) ---
@@ -257,19 +259,22 @@ export const MusicEngine = (() => {
         const section = pattern.sections[barIndex % pattern.sections.length];
         const stepDur = (60 / currentBpm) / 4; // semicolcheia (1/16)
         const s = stepIndex;
+        const tr = mapProfile.transpose || 0;
+        const bassWave = mapProfile.bassWave || 'triangle';
 
         // 1. Baixo
         const bassNote = section.bass[s];
         if (bassNote !== null) {
-            const bassVol = activeMode === 'title' ? 0.14 : 0.16;
-            playSynthNote(nodes, midiToFreq(bassNote), time, stepDur * 1.45, 'triangle', bassVol);
+            const baseBassVol = activeMode === 'title' ? 0.14 : 0.16;
+            const bassVol = bassWave === 'sawtooth' ? baseBassVol * 0.62 : baseBassVol;
+            playSynthNote(nodes, midiToFreq(bassNote + tr), time, stepDur * 1.45, bassWave, bassVol);
         }
 
         // 2. Arpejo / Harmonia
         const arpNote = section.arp[s];
         if (arpNote !== null) {
             const arpVol = activeMode === 'boss_enraged' ? 0.065 : (activeMode === 'title' ? 0.045 : 0.05);
-            playSynthNote(nodes, midiToFreq(arpNote), time, stepDur * 0.9, 'square', arpVol);
+            playSynthNote(nodes, midiToFreq(arpNote + tr), time, stepDur * 0.9, 'square', arpVol);
         }
 
         // 3. Melodia Principal (suavizada quando abafada em Pausa/Upgrade)
@@ -277,7 +282,7 @@ export const MusicEngine = (() => {
         if (leadNote !== null) {
             const leadVol = isMuffled ? 0.04 : (activeMode === 'title' ? 0.05 : 0.075);
             const leadDur = activeMode === 'title' ? stepDur * 3.2 : stepDur * 1.3;
-            playSynthNote(nodes, midiToFreq(leadNote), time, leadDur, 'square', leadVol);
+            playSynthNote(nodes, midiToFreq(leadNote + tr), time, leadDur, 'square', leadVol);
         }
 
         // 4. Bateria (pausada quando abafado para deixar a tela de pausa/upgrade limpa)
@@ -404,7 +409,24 @@ export const MusicEngine = (() => {
         }
     }
 
-    function syncFromGameState(gameState, horde, activeBoss = null) {
+    function setMapProfile(profile) {
+        if (!profile) return;
+        const nextTr = profile.transpose || 0;
+        const nextOff = profile.bpmOffset || 0;
+        const nextWave = profile.bassWave || 'triangle';
+        if (mapProfile.transpose === nextTr && mapProfile.bpmOffset === nextOff && mapProfile.bassWave === nextWave) {
+            return;
+        }
+        mapProfile = { transpose: nextTr, bpmOffset: nextOff, bassWave: nextWave };
+        if (desiredMode !== 'off') {
+            targetBpm = computeTargetBpm(desiredMode, currentHorde);
+        }
+    }
+
+    function syncFromGameState(gameState, horde, activeBoss = null, musicProfile = null) {
+        if (musicProfile) {
+            setMapProfile(musicProfile);
+        }
         if (gameState === STATE_GAMEOVER) {
             setMuffled(false);
             setMode('off', { horde });
@@ -455,13 +477,15 @@ export const MusicEngine = (() => {
             barIndex,
             nextStepTime,
             scheduledStepsCount,
-            lastScheduledStepTime
+            lastScheduledStepTime,
+            mapProfile: { ...mapProfile }
         };
     }
 
     return {
         setMode,
         setMuffled,
+        setMapProfile,
         syncFromGameState,
         schedulerTick,
         stopImmediate() {
