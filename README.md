@@ -149,7 +149,7 @@ Dead-Block/
 - [x] Migrar Tailwind CDN para build local com Vite/Tailwind CSS para máxima performance offline.
 - [x] Trilha sonora *chiptune* procedural com controle separado de música e efeitos.
 - [x] Tabela de conquistas e estatísticas detalhadas ao fim da partida.
-- [x] Seletor de 3 mapas e dificuldades (Normal, Hard e Expert) com volumetria de horda, hazards ambientais, variações musicais e desbloqueio progressivo na Horda 5.
+- [x] Seletor de 3 mapas e dificuldades (Normal, Hard e Expert) com volumetria de horda, hazards ambientais e variações musicais.
 
 ### Performance & Engenharia
 - [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.

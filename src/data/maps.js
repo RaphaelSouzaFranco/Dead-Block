@@ -73,11 +73,7 @@ export const MAPS = [
         accent: 'amber',
         summary: 'Hordas 1.45× maiores por 6 entradas e poças de óleo.',
         hazardSummary: 'Óleo químico (desacelera)',
-        unlockReq: {
-            mapId: 'central_block',
-            horde: 5,
-            label: 'Horda 5 no Normal'
-        },
+        unlockReq: null,
         volumetry: {
             totalMult: 1.45,
             maxAliveBase: 18,
@@ -140,11 +136,7 @@ export const MAPS = [
         accent: 'rose',
         summary: 'Cerco por 8 entradas, 1.9× zumbis e zonas radioativas.',
         hazardSummary: 'Vazamento ácido (dano contínuo)',
-        unlockReq: {
-            mapId: 'industrial_dock',
-            horde: 5,
-            label: 'Horda 5 no Hard'
-        },
+        unlockReq: null,
         volumetry: {
             totalMult: 1.90,
             maxAliveBase: 24,

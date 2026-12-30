@@ -68,12 +68,12 @@ export function syncAudioUI() {
         }
     }
 
-    const musicSlider = document.getElementById('musicVolSlider');
+    const musicSlider = /** @type {HTMLInputElement | null} */ (document.getElementById('musicVolSlider'));
     const musicLabel = document.getElementById('musicVolLabel');
     if (musicSlider) musicSlider.value = String(musicPct);
     if (musicLabel) musicLabel.textContent = musicDim ? 'MUDO' : `${musicPct}%`;
 
-    const sfxSlider = document.getElementById('sfxVolSlider');
+    const sfxSlider = /** @type {HTMLInputElement | null} */ (document.getElementById('sfxVolSlider'));
     const sfxLabel = document.getElementById('sfxVolLabel');
     if (sfxSlider) sfxSlider.value = String(sfxPct);
     if (sfxLabel) sfxLabel.textContent = (sfxMuted || sfxVolume <= 0) ? 'MUDO' : `${sfxPct}%`;
