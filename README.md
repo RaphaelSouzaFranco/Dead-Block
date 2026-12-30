@@ -144,9 +144,24 @@ Dead-Block/
 
 ## Roadmap (Próximos Updates)
 
+### Concluídos
 - [x] Migrar Tailwind CDN para build local com Vite/Tailwind CSS para máxima performance offline.
-- [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.
-- [ ] Novos tipos de armas desbloqueáveis (escopeta, submetralhadora, rifle laser).
-- [ ] Eventos dinâmicos de horda (apagão nos postes, névoa tóxica, chuva ácida).
 - [x] Trilha sonora *chiptune* procedural com controle separado de música e efeitos.
 - [x] Tabela de conquistas e estatísticas detalhadas ao fim da partida.
+
+### Performance & Engenharia
+- [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.
+- [ ] Cache *offscreen* do chão estático isométrico e da vinheta no `renderer.js`.
+- [ ] Spatial Hash Grid para colisões, separação de zumbis e busca de alvos em `O(n)`.
+- [ ] Object Pooling para partículas, projéteis e textos flutuantes (redução de *Garbage Collection*).
+- [ ] Atualização reativa do HUD com *dirty flags* (evitar reescritas desnecessárias de `innerHTML`).
+- [ ] Suporte a PWA (*Manifest* + *Service Worker*) para instalação e modo offline.
+
+### Gameplay & Rejogabilidade
+- [ ] Novos tipos de armas desbloqueáveis (escopeta, submetralhadora, rifle laser).
+- [ ] Eventos dinâmicos de horda (apagão nos postes, névoa tóxica, chuva ácida).
+- [ ] Sinergias secretas entre Upgrades Majors (evoluções combinadas de *build*).
+- [ ] Cenário interativo (barris explosivos destrutíveis e alarme de carros para atrair zumbis).
+- [ ] Sistema de combo e multiplicador de pontuação com barra de decaimento no HUD.
+- [ ] Sobreviventes / classes iniciais desbloqueáveis via conquistas (passivas distintas).
+- [ ] Mini-radar tático (suprimentos e entrada de ondas) e modo extra (*Boss Rush* / Desafio Diário).
