@@ -104,8 +104,10 @@ Ao atingir **50% de vida**, o chefe ativa o **Modo Fúria**, ganhando velocidade
 ```text
 Dead-Block/
 ├── index.html                  # Marcação HTML (canvas, HUD, controles touch e modais)
-├── package.json                # Scripts e dependência do Vite
+├── package.json                # Scripts e dependências (Vite + Tailwind CSS v3)
 ├── vite.config.js              # Configuração de build/deploy (base relativa)
+├── tailwind.config.js          # Configuração de conteúdo do Tailwind CSS v3
+├── postcss.config.js           # Pipeline PostCSS (Tailwind + Autoprefixer)
 ├── .gitignore                  # Arquivos ignorados pelo Git
 ├── README.md                   # Documentação do projeto
 ├── public/
@@ -142,7 +144,7 @@ Dead-Block/
 
 ## Roadmap (Próximos Updates)
 
-- [ ] Migrar Tailwind CDN para build local com Vite/Tailwind CSS para máxima performance offline.
+- [x] Migrar Tailwind CDN para build local com Vite/Tailwind CSS para máxima performance offline.
 - [ ] Ajustar viewport mobile para `100dvh` e adicionar meta tags Open Graph para compartilhamento.
 - [ ] Novos tipos de armas desbloqueáveis (escopeta, submetralhadora, rifle laser).
 - [ ] Eventos dinâmicos de horda (apagão nos postes, névoa tóxica, chuva ácida).

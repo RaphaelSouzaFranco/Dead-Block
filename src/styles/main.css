@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* =========================================================
    ESTILOS PIXEL ART E INTERFACE DO JOGO
    ========================================================= */
